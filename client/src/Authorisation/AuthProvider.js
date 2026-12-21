@@ -1,4 +1,4 @@
-import React, { createContext, useState, useEffect } from "react";
+import React, { createContext, useState, useEffect, useCallback } from "react";
 import api from './axiosConfig';
 import { toast } from 'react-toastify';
 import { clearAuthData, setAuthData, getAuthData } from "../utils/authUtils";
@@ -44,7 +44,7 @@ export const AuthProvider = ({ children }) => {
     }
   }, [globalState, isAuthenticated]);
 
-  const login = (userData, token) => {
+  const login = useCallback((userData, token) => {
     setUser(userData);
     setIsAuthenticated(true);
     setAuthData(userData, token);
@@ -57,7 +57,7 @@ export const AuthProvider = ({ children }) => {
     
     // Clear any existing welcome message flags
     sessionStorage.removeItem('welcomeMessageShown');
-  };
+  }, []);
 
   const clearAuth = () => {
     setUser(null);
