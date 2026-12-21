@@ -41,6 +41,7 @@ const VoiceNavigator = () => {
 
   // UI state
   const [isOpen, setIsOpen] = useState(false);
+  const [isDockCollapsed, setIsDockCollapsed] = useState(false);
   const [drag, setDrag] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const [rel, setRel] = useState({ x: 0, y: 0 });
@@ -54,6 +55,8 @@ const VoiceNavigator = () => {
   const retryTimeoutRef = useRef(null);
   const wakeWordRecognitionActive = useRef(false);
   const commandRecognitionActive = useRef(false);
+  const wakeWordPausedRef = useRef(false);
+  const wakeWordErrorLoggedRef = useRef(false);
   const isInitialized = useRef(false);
   const isActiveRef = useRef(false);
   const conversationModeRef = useRef(false);   // ref mirror of conversationMode — avoids stale closures
@@ -289,6 +292,7 @@ const VoiceNavigator = () => {
   // ── startWakeWordListening ────────────────────────────────────────────────────
   const startWakeWordListening = useCallback(() => {
     if (!isInitialized.current || !wakeWordRecognitionRef.current) return;
+    if (wakeWordPausedRef.current) return;
     if (isStartingWakeWord.current || wakeWordRecognitionActive.current) return;
     if (isActiveRef.current || isSpeakingRef.current || commandRecognitionActive.current || conversationModeRef.current) return;
 
@@ -461,17 +465,19 @@ const VoiceNavigator = () => {
       wakeWordRecognitionRef.current.maxAlternatives = 3;
 
       wakeWordRecognitionRef.current.onstart = () => {
-        console.log('Wake word recognition started');
         wakeWordRecognitionActive.current = true;
+        wakeWordPausedRef.current = false;
+        wakeWordErrorLoggedRef.current = false;
+        setConnectionStatus('connected');
         setIsWakeWordListening(true);
       };
 
       wakeWordRecognitionRef.current.onend = () => {
-        console.log('Wake word recognition ended');
         wakeWordRecognitionActive.current = false;
         isStartingWakeWord.current = false;
-        // Auto-restart only in true idle mode — read refs, never stale state
+        // Auto-restart only when active wake-word polling is permitted
         if (
+          !wakeWordPausedRef.current &&
           !isActiveRef.current &&
           !conversationModeRef.current &&
           !isSpeakingRef.current &&
@@ -480,9 +486,8 @@ const VoiceNavigator = () => {
           if (window.wakeWordRestartTimeout) clearTimeout(window.wakeWordRestartTimeout);
           window.wakeWordRestartTimeout = setTimeout(() => {
             window.wakeWordRestartTimeout = null;
-            console.log('🎤 Auto-restarting wake word detection');
             startWakeWordListeningRef.current?.();
-          }, 1000);
+          }, 1500);
         }
       };
 
@@ -504,17 +509,34 @@ const VoiceNavigator = () => {
       };
 
       wakeWordRecognitionRef.current.onerror = (event) => {
-        console.error('Wake word recognition error:', event.error);
         wakeWordRecognitionActive.current = false;
         isStartingWakeWord.current = false;
-        if (event.error === 'aborted') {
-          console.log('🎤 Wake word recognition aborted (normal)');
+        if (event.error === 'aborted' || event.error === 'no-speech') {
+          return;
+        }
+        // Pause background retries on network/permission/audio unavailability to prevent noisy retry loops
+        if (
+          event.error === 'network' ||
+          event.error === 'not-allowed' ||
+          event.error === 'service-not-allowed' ||
+          event.error === 'audio-capture'
+        ) {
+          wakeWordPausedRef.current = true;
+          setIsWakeWordListening(false);
+          setConnectionStatus('offline');
+          if (!wakeWordErrorLoggedRef.current) {
+            wakeWordErrorLoggedRef.current = true;
+            console.warn(
+              `Wake word recognition paused (${event.error}). Use the microphone button to start voice commands manually.`
+            );
+          }
           return;
         }
         setTimeout(() => {
-          console.log('🎤 Restarting wake word after error');
-          startWakeWordListeningRef.current?.();
-        }, 2000);
+          if (!wakeWordPausedRef.current) {
+            startWakeWordListeningRef.current?.();
+          }
+        }, 3000);
       };
 
       // Command recognition
@@ -755,27 +777,33 @@ const VoiceNavigator = () => {
     initializeSpeechRecognition();
   }, []);
 
-  // Page navigation: start wake-word listening (single effect, only pathname dep)
+  // Page navigation: start wake-word listening only when available & not paused
   useEffect(() => {
-    console.log('🎤 Page change / mount detected:', location.pathname);
+    if (wakeWordPausedRef.current) return;
     const requestMicrophonePermission = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) return;
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        console.log('🎤 Microphone permission granted');
         stream.getTracks().forEach(track => track.stop());
-      } catch (error) {
-        console.error('🎤 Microphone permission denied:', error);
-        setError('Microphone access denied. Please allow microphone access to use voice navigation.');
+      } catch (err) {
+        wakeWordPausedRef.current = true;
+        setIsWakeWordListening(false);
+        setConnectionStatus('offline');
+        if (!wakeWordErrorLoggedRef.current) {
+          wakeWordErrorLoggedRef.current = true;
+          console.warn('Microphone access unavailable; click mic button manually when ready.');
+        }
       }
     };
     requestMicrophonePermission();
     dispatchVoiceStateChange(false);
     const timer = setTimeout(() => {
-      console.log('🎤 Starting wake word listening on page:', location.pathname);
-      startWakeWordListeningRef.current?.();
-    }, 600);
+      if (!wakeWordPausedRef.current) {
+        startWakeWordListeningRef.current?.();
+      }
+    }, 800);
     return () => clearTimeout(timer);
-  }, [location.pathname]); // ← ONLY pathname — never re-runs on state churn
+  }, [location.pathname, dispatchVoiceStateChange]);
 
   useEffect(() => { setConnectionStatus('connected'); }, []);
 
@@ -819,50 +847,101 @@ const VoiceNavigator = () => {
   // ── JSX ───────────────────────────────────────────────────────────────────────
   return (
     <>
-      <div className="fixed bottom-6 left-6 z-50">
-        <button
-          className={`w-14 h-14 rounded-full flex items-center justify-center text-white shadow-lg hover:shadow-xl transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 ${
-            isActive
-              ? 'bg-green-500 hover:bg-green-600 animate-pulse'
-              : wakeWordDetected
-              ? 'bg-blue-500 hover:bg-blue-600 animate-pulse'
-              : 'bg-green-500 hover:bg-green-600 animate-bounce'
-          } ${isListening ? 'animate-pulse scale-110' : ''} ${error ? 'ring-2 ring-red-500' : ''}`}
-          onClick={() => {
-            if (!isActive) {
-              handleWakeWordDetected();
-            } else {
-              // Manual stop
-              setIsActive(false);
-              isActiveRef.current = false;
-              dispatchVoiceStateChange(false);
-              setConversationMode(false);
-              conversationModeRef.current = false;
-              setIsWakeWordListening(true);
-              if (resetActivityTimerRef.current) {
-                clearTimeout(resetActivityTimerRef.current);
-                resetActivityTimerRef.current = null;
-              }
-              if (recognitionRef.current && commandRecognitionActive.current) {
-                try { recognitionRef.current.stop(); }
-                catch (e) { console.log('Error stopping command recognition:', e.message); }
-              }
-              setTimeout(() => startWakeWordListeningRef.current?.(), 600);
-            }
-          }}
-          title={isActive ? "Click to stop voice assistant" : "Say 'Hello Fin Advisor' to start"}
-        >
-          <SimpleIcons.Mic className="w-6 h-6" />
-          {isWakeWordListening && !isActive && (
-            <div className="absolute -top-1 -right-1 w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
-          )}
-        </button>
+      {/* Compact Safe-Area Dock for Voice & Help Controls */}
+      <div
+        className="fixed z-40"
+        style={{
+          bottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+          left: 'max(0.75rem, env(safe-area-inset-left))'
+        }}
+      >
+        {isDockCollapsed && !isActive && !isOpen ? (
+          <button
+            type="button"
+            onClick={() => setIsDockCollapsed(false)}
+            aria-label="Expand voice controls"
+            title="Show Voice Navigator controls"
+            className="w-10 h-10 rounded-full bg-white/95 border border-emerald-200 shadow-md flex items-center justify-center text-emerald-700 hover:bg-emerald-50 transition-colors"
+          >
+            <SimpleIcons.Mic className="w-4 h-4" />
+          </button>
+        ) : (
+          <div className="inline-flex items-center gap-1 bg-white/95 backdrop-blur-md border border-emerald-200/90 rounded-full p-1 shadow-lg">
+            <button
+              type="button"
+              aria-label={isActive ? 'Stop voice assistant' : 'Start voice assistant'}
+              className={`relative w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center text-white shadow-sm transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 ${
+                isActive
+                  ? 'bg-emerald-600 hover:bg-emerald-700'
+                  : wakeWordDetected
+                  ? 'bg-blue-600 hover:bg-blue-700'
+                  : 'bg-emerald-600 hover:bg-emerald-700'
+              } ${isListening ? 'scale-105 ring-2 ring-emerald-300' : ''}`}
+              onClick={() => {
+                wakeWordPausedRef.current = false;
+                wakeWordErrorLoggedRef.current = false;
+                if (!isActive) {
+                  handleWakeWordDetected();
+                } else {
+                  setIsActive(false);
+                  isActiveRef.current = false;
+                  dispatchVoiceStateChange(false);
+                  setConversationMode(false);
+                  conversationModeRef.current = false;
+                  setIsWakeWordListening(true);
+                  if (resetActivityTimerRef.current) {
+                    clearTimeout(resetActivityTimerRef.current);
+                    resetActivityTimerRef.current = null;
+                  }
+                  if (recognitionRef.current && commandRecognitionActive.current) {
+                    try { recognitionRef.current.stop(); }
+                    catch (e) { console.log('Error stopping command recognition:', e.message); }
+                  }
+                  setTimeout(() => startWakeWordListeningRef.current?.(), 600);
+                }
+              }}
+              title={isActive ? "Click to stop voice assistant" : "Click to start voice assistant (or say 'Hello Fin Advisor')"}
+            >
+              <SimpleIcons.Mic className="w-4 h-4 sm:w-5 sm:h-5" />
+              {isWakeWordListening && !isActive && (
+                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-400 border border-white rounded-full" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              aria-label="Voice command help"
+              title="Voice commands & status"
+              className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                isOpen
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+              onClick={() => setIsOpen(!isOpen)}
+            >
+              <SimpleIcons.HelpCircle className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              aria-label="Minimize voice dock"
+              title="Minimize voice controls"
+              onClick={() => {
+                setIsOpen(false);
+                setIsDockCollapsed(true);
+              }}
+              className="w-6 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            >
+              <SimpleIcons.X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Voice Assistant Panel */}
       {isActive && (
         <div
-          className="fixed bottom-24 left-8 z-50 bg-white/95 rounded-2xl shadow-2xl border border-green-200 w-[85vw] max-w-sm h-[60vh] flex flex-col animate-fade-in"
+          className="fixed bottom-16 left-3 sm:bottom-20 sm:left-5 z-50 bg-white/95 rounded-2xl shadow-2xl border border-green-200 w-[calc(100vw-1.5rem)] max-w-sm h-[58vh] max-h-[460px] flex flex-col animate-fade-in"
           style={{ transform: `translate(${drag.x}px, ${drag.y}px)`, cursor: dragging ? "grabbing" : "grab" }}
         >
           <div
@@ -985,19 +1064,9 @@ const VoiceNavigator = () => {
         </div>
       )}
 
-      {/* Help Button */}
-      <div className="fixed bottom-6 left-20 z-50">
-        <button
-          className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center text-gray-600 hover:bg-gray-200 transition-all duration-300 hover:scale-110"
-          onClick={() => setIsOpen(!isOpen)}
-        >
-          <SimpleIcons.HelpCircle className="w-4 h-4" />
-        </button>
-      </div>
-
       {/* Help Panel */}
       {isOpen && (
-        <div className="fixed bottom-24 left-20 z-50 bg-white rounded-2xl p-4 shadow-2xl border border-gray-200 w-80 animate-fade-in">
+        <div className="fixed bottom-16 left-3 sm:bottom-20 sm:left-5 z-50 bg-white rounded-2xl p-4 shadow-2xl border border-slate-200 w-[calc(100vw-1.5rem)] max-w-xs sm:w-80">
           <div className="flex items-center justify-between mb-3">
             <h3 className="font-semibold text-gray-900">Voice Commands</h3>
             <button onClick={() => setIsOpen(false)} className="text-gray-400 hover:text-gray-600">

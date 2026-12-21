@@ -5,6 +5,14 @@
   ],
   "routes": [
     {
+      "src": "/health",
+      "dest": "index.js"
+    },
+    {
+      "src": "/ping",
+      "dest": "index.js"
+    },
+    {
       "src": "/api/(.*)",
       "dest": "index.js"
     }

@@ -23,17 +23,15 @@ module.exports = (passport) => {
     secretOrKey: process.env.JWT_SECRET
   }, async (payload, done) => {
     try {
-      console.log('🔍 JWT Strategy - Payload:', payload);
-      const user = await User.findById(payload.sub);
-      if (user) {
-        console.log('✅ JWT Strategy - User found:', user.email);
-        return done(null, user);
-      } else {
-        console.log('❌ JWT Strategy - User not found');
+      if (!payload?.sub) {
         return done(null, false);
       }
+      const user = await User.findById(payload.sub);
+      if (user) {
+        return done(null, user);
+      }
+      return done(null, false);
     } catch (error) {
-      console.error('❌ JWT Strategy - Error:', error);
       return done(error, false);
     }
   }));

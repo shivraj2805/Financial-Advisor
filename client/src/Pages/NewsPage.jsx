@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Search, RefreshCcw, Globe, Briefcase, User } from "lucide-react";
 import NavBar from "../components/NavBar";
+import api from "../Authorisation/axiosConfig";
 
 // Animation CSS for fade-in and card hover
 const fadeInStyle = `
@@ -16,37 +17,34 @@ const fadeInStyle = `
 const NewsPage = () => {
   const [articles, setArticles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [newsError, setNewsError] = useState("");
   const [activeTab, setActiveTab] = useState("business-hindi");
   const [searchQuery, setSearchQuery] = useState("");
 
   const fetchNews = async (type, query = "") => {
-    const API_KEY = process.env.REACT_APP_NEWS_API_KEY;
-    const BASE_URL = "https://newsapi.org/v2";
-
-    let url;
-    if (query) {
-      url = `${BASE_URL}/everything?q=${query}&apiKey=${API_KEY}`;
-    } else {
-      switch (type) {
-        case "top":
-          url = `${BASE_URL}/top-headlines?country=us&apiKey=${API_KEY}`;
-          break;
-        case "entrepreneurs":
-          url = `${BASE_URL}/everything?q=small+entrepreneurs+india&apiKey=${API_KEY}`;
-          break;
-        case "business-hindi":
-          url = `${BASE_URL}/everything?q=business&language=hi&apiKey=${API_KEY}`;
-          break;
-        default:
-          url = `${BASE_URL}/top-headlines?country=us&apiKey=${API_KEY}`;
-      }
-    }
-
     setLoading(true);
-    const response = await fetch(url);
-    const data = await response.json();
-    setArticles(data.articles.filter((article) => article.source.id));
-    setLoading(false);
+    setNewsError("");
+    try {
+      const response = await api.get("/media/news", {
+        params: {
+          type,
+          ...(query && query.trim() ? { q: query.trim() } : {})
+        }
+      });
+      if (response.data?.success) {
+        setArticles(Array.isArray(response.data.articles) ? response.data.articles : []);
+      } else {
+        setArticles([]);
+        setNewsError(response.data?.error || "Unable to load news articles.");
+      }
+    } catch (err) {
+      setArticles([]);
+      setNewsError(
+        err.response?.data?.error || "Unable to fetch news right now."
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -161,6 +159,10 @@ const NewsPage = () => {
           {loading ? (
             <div className="flex justify-center items-center py-12">
               <RefreshCcw className="w-8 h-8 text-green-500 animate-spin" />
+            </div>
+          ) : newsError ? (
+            <div className="text-center text-red-600 bg-red-50 border border-red-200 rounded-xl p-6 max-w-xl mx-auto">
+              {newsError}
             </div>
           ) : articles.length === 0 ? (
             <div className="text-center text-gray-500 py-16 animate-fadeInUpNews">

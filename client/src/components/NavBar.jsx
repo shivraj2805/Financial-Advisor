@@ -65,15 +65,15 @@ const NavBar = ({ language, toggleLanguage }) => {
       }}
     >
       <div className="max-w-7xl mx-auto px-4">
-        <div className="flex justify-between items-center h-16 grid grid-cols-2">
+        <div className="flex justify-between items-center h-16 gap-3">
           {/* Left: Logo */}
-          <a href="/" className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-green-50 transition duration-200">
+          <a href="/" className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-green-50 transition duration-200 shrink-0">
             <BadgeDollarSign className="h-8 w-8 text-green-600" />
-            <span className="ml-2 text-xl font-extrabold text-green-800 tracking-tight drop-shadow">FinAdvise</span>
+            <span className="ml-1 text-xl font-extrabold text-green-800 tracking-tight drop-shadow">FinAdvise</span>
           </a>
 
           {/* Right: Navigation Links */}
-          <div className="hidden md:flex items-center space-x-8 inline-block list-none mx-5 text-[rgb(6,86,6)] text-[18px] font-medium transition duration-500 cursor-pointer font-[Outfit]">
+          <div className="hidden lg:flex items-center gap-5 xl:gap-7 list-none text-[rgb(6,86,6)] text-[16px] xl:text-[18px] font-medium whitespace-nowrap transition duration-500 cursor-pointer font-[Outfit]">
            {!isAuthenticated && (
            <a
               href="/"
@@ -96,6 +96,12 @@ const NavBar = ({ language, toggleLanguage }) => {
               className="nav-link nav-link-animated"
             >
               CalcPro
+            </a>
+            <a
+              href="/mutual-funds"
+              className="nav-link nav-link-animated"
+            >
+              Funds
             </a>
             {/* <a
               href="/scheme"
@@ -180,8 +186,10 @@ const NavBar = ({ language, toggleLanguage }) => {
 
           {/* Mobile menu button */}
           <button
+            type="button"
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden text-green-800 p-2 rounded-lg hover:bg-green-100 transition"
+            aria-label="Toggle navigation menu"
+            className="lg:hidden text-green-800 p-2 rounded-lg hover:bg-green-100 transition ml-auto"
           >
             {isMenuOpen ? (
               <X className="h-6 w-6" />
@@ -194,7 +202,7 @@ const NavBar = ({ language, toggleLanguage }) => {
 
       {/* Mobile Navigation */}
       {isMenuOpen && (
-        <div className="md:hidden bg-white/95 border-t border-green-100 rounded-b-2xl shadow-lg animate-fade-in">
+        <div className="lg:hidden bg-white/95 border-t border-green-100 rounded-b-2xl shadow-lg animate-fade-in">
           <div className="px-4 pt-4 pb-4 space-y-2">
             <a
               href="/"
@@ -207,6 +215,12 @@ const NavBar = ({ language, toggleLanguage }) => {
               className="block px-3 py-2 text-green-800 hover:bg-green-50 rounded-lg font-semibold transition"
             >
               CalcPro
+            </a>
+            <a
+              href="/mutual-funds"
+              className="block px-3 py-2 text-green-800 hover:bg-green-50 rounded-lg font-semibold transition"
+            >
+              Funds
             </a>
             <a
               href="/scheme"

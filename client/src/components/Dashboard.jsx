@@ -1,5 +1,6 @@
 import React from 'react';
 import { TrendingUp, TrendingDown, DollarSign, ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import ExpenseIntelligenceSection from './expense-intelligence/ExpenseIntelligenceSection';
 
 const Dashboard = ({ stats, transactions }) => {
     if (!stats) {
@@ -10,12 +11,17 @@ const Dashboard = ({ stats, transactions }) => {
         );
     }
 
-    const { totalIncome, totalExpense, balance } = stats;
-    
-    // Calculate trends (mock data for now)
-    const incomeTrend = 12.5; // +12.5%
-    const expenseTrend = -8.3; // -8.3%
-    const balanceTrend = 15.2; // +15.2%
+    const { totalIncome = 0, totalExpense = 0, balance = 0 } = stats;
+
+    // Derive month-over-month trends only from backend-computed transactionTrends (no hardcoded values)
+    const rawIncomeTrend = stats.transactionTrends?.incomeChange;
+    const rawExpenseTrend = stats.transactionTrends?.expenseChange;
+    const incomeTrend = typeof rawIncomeTrend === 'number' && Number.isFinite(rawIncomeTrend) && rawIncomeTrend !== 0
+      ? Number(rawIncomeTrend.toFixed(1))
+      : null;
+    const expenseTrend = typeof rawExpenseTrend === 'number' && Number.isFinite(rawExpenseTrend) && rawExpenseTrend !== 0
+      ? Number(rawExpenseTrend.toFixed(1))
+      : null;
 
     // Get top expense categories
     const categoryBreakdown = stats.categoryBreakdown || {};
@@ -55,14 +61,16 @@ const Dashboard = ({ stats, transactions }) => {
                                 <p className="text-lg lg:text-2xl font-bold text-gray-900">₹{totalIncome?.toLocaleString() || '0'}</p>
                             </div>
                         </div>
-                        <div className={`flex items-center space-x-1 text-sm ${incomeTrend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                            {incomeTrend >= 0 ? (
-                                <TrendingUp className="h-4 w-4" />
-                            ) : (
-                                <TrendingDown className="h-4 w-4" />
-                            )}
-                            <span className="font-medium">{Math.abs(incomeTrend)}%</span>
-                        </div>
+                        {incomeTrend !== null && (
+                            <div className={`flex items-center space-x-1 text-sm ${incomeTrend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                {incomeTrend >= 0 ? (
+                                    <TrendingUp className="h-4 w-4" />
+                                ) : (
+                                    <TrendingDown className="h-4 w-4" />
+                                )}
+                                <span className="font-medium">{Math.abs(incomeTrend)}%</span>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -78,14 +86,16 @@ const Dashboard = ({ stats, transactions }) => {
                                 <p className="text-lg lg:text-2xl font-bold text-gray-900">₹{totalExpense?.toLocaleString() || '0'}</p>
                             </div>
                         </div>
-                        <div className={`flex items-center space-x-1 text-sm ${expenseTrend >= 0 ? 'text-red-600' : 'text-green-600'}`}>
-                            {expenseTrend >= 0 ? (
-                                <TrendingUp className="h-4 w-4" />
-                            ) : (
-                                <TrendingDown className="h-4 w-4" />
-                            )}
-                            <span className="font-medium">{Math.abs(expenseTrend)}%</span>
-                        </div>
+                        {expenseTrend !== null && (
+                            <div className={`flex items-center space-x-1 text-sm ${expenseTrend >= 0 ? 'text-red-600' : 'text-green-600'}`}>
+                                {expenseTrend >= 0 ? (
+                                    <TrendingUp className="h-4 w-4" />
+                                ) : (
+                                    <TrendingDown className="h-4 w-4" />
+                                )}
+                                <span className="font-medium">{Math.abs(expenseTrend)}%</span>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -103,17 +113,15 @@ const Dashboard = ({ stats, transactions }) => {
                                 </p>
                             </div>
                         </div>
-                        <div className={`flex items-center space-x-1 text-sm ${balanceTrend >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                            {balanceTrend >= 0 ? (
-                                <TrendingUp className="h-4 w-4" />
-                            ) : (
-                                <TrendingDown className="h-4 w-4" />
-                            )}
-                            <span className="font-medium">{Math.abs(balanceTrend)}%</span>
-                        </div>
+                        <span className="text-xs font-medium text-gray-500">
+                            {balance >= 0 ? 'Surplus' : 'Deficit'}
+                        </span>
                     </div>
                 </div>
             </div>
+
+            {/* Embedded AI Financial Intelligence Section */}
+            <ExpenseIntelligenceSection transactions={transactions} />
 
             {/* Charts and Analytics Row */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -123,7 +131,7 @@ const Dashboard = ({ stats, transactions }) => {
                     <div className="space-y-4">
                         {topCategories.length > 0 ? (
                             topCategories.map(([category, data], index) => {
-                                const percentage = (data.expense / totalExpense) * 100;
+                                const percentage = totalExpense > 0 ? (data.expense / totalExpense) * 100 : 0;
                                 return (
                                     <div key={category} className="flex items-center justify-between">
                                         <div className="flex items-center space-x-3">

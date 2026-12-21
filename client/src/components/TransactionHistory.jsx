@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Search, Filter, Calendar, Download, Trash2, Eye, Edit } from 'lucide-react';
+import { Search, Filter, Calendar, Download, Trash2, Eye, X } from 'lucide-react';
 
 const TransactionHistory = ({ transactions, onDeleteTransaction, categories }) => {
     const [searchTerm, setSearchTerm] = useState('');
@@ -11,12 +11,13 @@ const TransactionHistory = ({ transactions, onDeleteTransaction, categories }) =
     const [sortBy, setSortBy] = useState('date');
     const [sortOrder, setSortOrder] = useState('desc');
     const [showFilters, setShowFilters] = useState(false);
+    const [inspectedTransaction, setInspectedTransaction] = useState(null);
 
     const itemsPerPage = 10;
 
-    // Filter and sort transactions
+    // Filter and sort transactions cleanly without mutating props
     const filteredTransactions = useMemo(() => {
-        let filtered = transactions || [];
+        let filtered = [...(transactions || [])];
 
         // Search filter
         if (searchTerm) {
@@ -345,15 +346,21 @@ const TransactionHistory = ({ transactions, onDeleteTransaction, categories }) =
                                         </td>
                                         <td className="px-3 lg:px-6 py-4 whitespace-nowrap text-sm font-medium">
                                             <div className="flex items-center space-x-2">
-                                                <button className="text-gray-400 hover:text-gray-600">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setInspectedTransaction(transaction)}
+                                                    className="text-gray-400 hover:text-gray-700"
+                                                    aria-label={`View details for ${transaction.text}`}
+                                                    title="View details"
+                                                >
                                                     <Eye className="h-4 w-4" />
                                                 </button>
-                                                <button className="text-gray-400 hover:text-blue-600">
-                                                    <Edit className="h-4 w-4" />
-                                                </button>
-                                                <button 
+                                                <button
+                                                    type="button"
                                                     onClick={() => handleDelete(transaction._id)}
                                                     className="text-gray-400 hover:text-red-600"
+                                                    aria-label={`Delete ${transaction.text}`}
+                                                    title="Delete transaction"
                                                 >
                                                     <Trash2 className="h-4 w-4" />
                                                 </button>
@@ -377,6 +384,32 @@ const TransactionHistory = ({ transactions, onDeleteTransaction, categories }) =
                 </div>
 
                 {/* Pagination */}
+                {inspectedTransaction && (
+                    <div
+                        role="dialog"
+                        aria-label="Transaction Details"
+                        className="border-t border-gray-200 bg-gray-50 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                        <div className="text-sm text-gray-800 space-y-1">
+                            <p className="font-semibold text-gray-900">{inspectedTransaction.text}</p>
+                            <p className="text-xs text-gray-600">
+                                {inspectedTransaction.category} · {inspectedTransaction.type === 'income' ? 'Income' : 'Expense'} · ₹{Number(inspectedTransaction.amount || 0).toLocaleString()} · {new Date(inspectedTransaction.date).toLocaleDateString()}
+                            </p>
+                            {inspectedTransaction.notes && (
+                                <p className="text-xs text-gray-600">Notes: {inspectedTransaction.notes}</p>
+                            )}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setInspectedTransaction(null)}
+                            className="inline-flex items-center gap-1 self-start sm:self-center px-3 py-1.5 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-100"
+                        >
+                            <X className="h-3.5 w-3.5" />
+                            Close
+                        </button>
+                    </div>
+                )}
+
                 {totalPages > 1 && (
                     <div className="bg-white px-4 py-3 flex items-center justify-between border-t border-gray-200 sm:px-6">
                         <div className="flex-1 flex justify-between sm:hidden">

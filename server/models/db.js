@@ -1,24 +1,36 @@
 const mongoose = require('mongoose');
 
-// Use the MONGO_URL from environment variables
 const mongoUrl = process.env.MONGO_URL;
-console.log('🔍 Connecting to MongoDB:', mongoUrl ? 'URL SET' : 'URL NOT SET');
 
-mongoose.connect(mongoUrl)
-  .then(() => {
-    console.log('✅ MongoDB Connected Successfully!');
-    console.log('🔍 Database name:', mongoose.connection.db.databaseName);
-  })
-  .catch((err) => {
-    console.error('❌ MongoDB connection error:', err);
-    console.error('❌ Error details:', err.message);
-  });
+if (!mongoUrl) {
+  console.error('❌ MONGO_URL environment variable is not set.');
+  if (process.env.NODE_ENV === 'production') {
+    process.exit(1);
+  }
+}
 
-// Add connection event listeners
+if (mongoUrl) {
+  mongoose
+    .connect(mongoUrl, {
+      maxPoolSize: 20,
+      serverSelectionTimeoutMS: 10000
+    })
+    .then(() => {
+      console.log('✅ MongoDB Connected Successfully');
+      console.log('Database:', mongoose.connection.db?.databaseName || 'connected');
+    })
+    .catch((err) => {
+      console.error('❌ MongoDB connection failed:', err.message);
+      if (process.env.NODE_ENV === 'production') {
+        process.exit(1);
+      }
+    });
+}
+
 mongoose.connection.on('error', (err) => {
-  console.error('❌ MongoDB connection error event:', err);
+  console.error('❌ MongoDB connection error event:', err.message);
 });
 
 mongoose.connection.on('disconnected', () => {
-  console.log('⚠️ MongoDB disconnected');
+  console.warn('⚠️ MongoDB disconnected');
 });

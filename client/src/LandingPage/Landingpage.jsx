@@ -21,7 +21,8 @@ import {
   Award,
   FileText, 
   Bot, 
-  Receipt
+  Receipt,
+  PiggyBank
 } from "lucide-react";
 
 import LandingPageCards from "../components/LandingPageCards";
@@ -244,6 +245,19 @@ const LandingPage = () => {
          benefits: "Make learning finance engaging and enjoyable",
          link: "/game",
          icon: BookOpen,
+       },
+       {
+         title: "Retirement Planner",
+         description: "Plan your complete financial independence and inflation-adjusted retirement roadmap",
+         features: [
+           "Inflation-adjusted corpus",
+           "Required & Step-Up SIP",
+           "Post-retirement income depletion",
+           "Gemini AI retirement advisor"
+         ],
+         benefits: "Know how much to save monthly and how long your retirement corpus will last",
+         link: "/retirement",
+         icon: PiggyBank,
        },
      ]} />
         <section className="py-12 bg-white text-center">

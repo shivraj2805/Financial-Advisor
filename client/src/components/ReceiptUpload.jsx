@@ -8,72 +8,48 @@ const ReceiptUpload = ({ addReceiptTransaction, addMultipleTransactionsFromRecei
     const [processingStep, setProcessingStep] = useState('idle');
     const [extractedTransactions, setExtractedTransactions] = useState([]);
     const [dragActive, setDragActive] = useState(false);
-
-    // Test file upload functionality
-    const testFileUpload = async () => {
-        try {
-            const response = await api.get('/transactions/test-upload');
-            const result = response.data;
-            
-            if (result.success) {
-                alert('✅ File upload endpoint is working correctly!');
-            } else {
-                alert('❌ File upload endpoint test failed');
-            }
-        } catch (error) {
-            console.error('File upload test error:', error);
-            alert('❌ File upload test failed: ' + error.message);
-        }
-    };
+    const [processingError, setProcessingError] = useState('');
 
     // Process receipt with Gemini AI
     const processReceiptWithGemini = async () => {
         if (!selectedFile) {
-            alert('Please select a file first');
+            setProcessingError('Please select a receipt file first.');
             return;
         }
 
         setIsProcessing(true);
         setProcessingStep('processing');
+        setProcessingError('');
 
         try {
-            // First, upload the file to get a URL
+            // First, upload the file to get a server-side reference
             const formData = new FormData();
             formData.append('receipt', selectedFile);
-            
-            console.log('Uploading file:', selectedFile.name, selectedFile.size, selectedFile.type);
-            
-            // Upload file first
+
             const uploadResponse = await api.post('/transactions/upload-receipt', formData);
 
-            console.log('Upload response status:', uploadResponse.status);
-
-            if (uploadResponse.status !== 200) {
-                const errorData = uploadResponse.data;
-                console.error('Upload error response:', errorData);
+            if (uploadResponse.status !== 200 || !uploadResponse.data?.receiptUrl) {
+                const errorData = uploadResponse.data || {};
                 throw new Error(errorData.message || `Upload failed with status ${uploadResponse.status}`);
             }
 
-            const uploadResult = uploadResponse.data;
-            console.log('Upload result:', uploadResult);
-            
-            const receiptUrl = uploadResult.receiptUrl;
+            const receiptUrl = uploadResponse.data.receiptUrl;
 
-            // Then process with Gemini AI
+            // Process uploaded receipt on backend
             const processResponse = await api.post('/transactions/process-receipt-gemini', {
-                receiptUrl: receiptUrl,
+                receiptUrl,
                 fileSize: selectedFile.size,
                 fileType: selectedFile.type
             });
 
             if (processResponse.status !== 200) {
-                const errorData = processResponse.data;
-                throw new Error(errorData.message || 'Failed to process receipt with Gemini');
+                const errorData = processResponse.data || {};
+                throw new Error(errorData.message || 'Failed to extract receipt transactions');
             }
 
             const result = processResponse.data;
-            
-            if (result.success && result.extractedData) {
+
+            if (result.success && result.extractedData && Array.isArray(result.extractedData.transactions)) {
                 const { transactions } = result.extractedData;
                 const transformedTransactions = transactions.map((transaction, index) => ({
                     ...transaction,
@@ -99,88 +75,13 @@ const ReceiptUpload = ({ addReceiptTransaction, addMultipleTransactionsFromRecei
 
                 setExtractedTransactions(transformedTransactions);
                 setProcessingStep('reviewing');
-                alert(`✅ Gemini AI successfully extracted ${result.extractedData.transactionCount} transactions from your receipt!\n\nPlease review and edit the extracted data before saving.`);
             } else {
-                throw new Error('Invalid response from Gemini AI service');
+                throw new Error(result.message || 'Invalid response from receipt extraction service');
             }
         } catch (error) {
-            console.error('Error processing receipt with Gemini:', error);
-            alert(`❌ Error processing receipt: ${error.message}\n\nFalling back to mock data for testing.`);
-            
-            // Fallback to mock data
-            processReceiptWithMockData();
-        } finally {
-            setIsProcessing(false);
-        }
-    };
-
-    // Process receipt with mock data (for testing)
-    const processReceiptWithMockData = async () => {
-        if (!selectedFile) {
-            alert('Please select a file first');
-            return;
-        }
-
-        setIsProcessing(true);
-        setProcessingStep('processing');
-
-        try {
-            // Simulate processing time
-            await new Promise(resolve => setTimeout(resolve, 2000));
-
-            // Generate mock data based on file type
-            const isImage = selectedFile.type.startsWith('image/');
-            const isPDF = selectedFile.type === 'application/pdf';
-            
-            const mockTransactions = [
-                {
-                    id: 0,
-                    type: 'expense',
-                    amount: 1250.00,
-                    date: new Date().toISOString().split('T')[0],
-                    category: 'Food & Dining',
-                    text: 'Grocery Store Purchase',
-                    notes: `Mock data extracted from ${selectedFile.name}`,
-                    confidence: 0.95,
-                    needsReview: false,
-                    extractedFields: {
-                        merchant: 'Local Grocery Store',
-                        location: 'Mumbai, India',
-                        time: '14:30',
-                        tax: 225.00,
-                        total: 1250.00,
-                        itemCount: 8,
-                        paymentMethod: 'Credit Card'
-                    }
-                },
-                {
-                    id: 1,
-                    type: 'expense',
-                    amount: 450.00,
-                    date: new Date().toISOString().split('T')[0],
-                    category: 'Transportation',
-                    text: 'Fuel Purchase',
-                    notes: `Mock data extracted from ${selectedFile.name}`,
-                    confidence: 0.88,
-                    needsReview: true,
-                    extractedFields: {
-                        merchant: 'Petrol Pump',
-                        location: 'Mumbai, India',
-                        time: '16:45',
-                        tax: 81.00,
-                        total: 450.00,
-                        itemCount: 1,
-                        paymentMethod: 'Cash'
-                    }
-                }
-            ];
-
-            setExtractedTransactions(mockTransactions);
-            setProcessingStep('reviewing');
-            alert('✅ Mock data generated successfully!\n\nThis is test data. In production, this would be real data extracted by Gemini AI.');
-        } catch (error) {
-            console.error('Error processing with mock data:', error);
-            alert('❌ Error generating mock data');
+            const msg = error.response?.data?.message || error.message || 'Failed to extract transactions from receipt.';
+            setProcessingError(msg);
+            setProcessingStep('idle');
         } finally {
             setIsProcessing(false);
         }
@@ -350,7 +251,13 @@ const ReceiptUpload = ({ addReceiptTransaction, addMultipleTransactionsFromRecei
             {/* Processing Options */}
             {selectedFile && processingStep === 'idle' && (
                 <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Processing Options</h3>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Extract Receipt Data</h3>
+                    {processingError && (
+                        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700 flex items-start gap-2">
+                            <AlertCircle className="h-4 w-4 mt-0.5 flex-shrink-0" />
+                            <span>{processingError}</span>
+                        </div>
+                    )}
                     <div className="flex flex-wrap gap-4 justify-center">
                         <button
                             onClick={processReceiptWithGemini}
@@ -365,24 +272,9 @@ const ReceiptUpload = ({ addReceiptTransaction, addMultipleTransactionsFromRecei
                             ) : (
                                 <>
                                     <Upload className="h-4 w-4 mr-2" />
-                                    🤖 Extract with Gemini AI
+                                    Extract with Gemini AI
                                 </>
                             )}
-                        </button>
-                        
-                        <button
-                            onClick={processReceiptWithMockData}
-                            disabled={isProcessing}
-                            className="inline-flex items-center px-6 py-3 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            🧪 Use Mock Data (Testing)
-                        </button>
-
-                        <button
-                            onClick={testFileUpload}
-                            className="inline-flex items-center px-6 py-3 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
-                        >
-                            📁 Test File Upload
                         </button>
                     </div>
                 </div>

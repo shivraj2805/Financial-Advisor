@@ -29,20 +29,16 @@ const FileUpload = ({ onOcrText, onFileChange, onError }) => {
     const formData = new FormData();
     formData.append('file', file);
 
-    const API_BASE = process.env.NODE_ENV === 'production'
-      ? "https://financial-advisior.onrender.com"
-      : 'http://localhost:3000';  
+    const API_BASE = (process.env.REACT_APP_BACKEND_URL || 'http://localhost:8080').replace(/\/+$/, '');
+    const token = localStorage.getItem('token');
 
     try {
-      console.log('Uploading file:', file.name, 'Size:', file.size, 'Type:', file.type);
-      
       const response = await fetch(`${API_BASE}/api/ocr/upload-financial-doc`, {
         method: 'POST',
+        credentials: 'include',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData,
       });
-
-      console.log('Response status:', response.status);
-      console.log('Response headers:', Object.fromEntries(response.headers.entries()));
 
       // Check if response is ok before trying to parse JSON
       if (!response.ok) {
@@ -50,31 +46,24 @@ const FileUpload = ({ onOcrText, onFileChange, onError }) => {
         try {
           errorData = await response.json();
         } catch (parseError) {
-          console.error('Failed to parse error response:', parseError);
           errorData = { error: `HTTP ${response.status}: ${response.statusText}` };
         }
-        
+
         const errorMsg = errorData.error || errorData.details || `Upload failed (${response.status})`;
         setError(errorMsg);
         if (onError) onError(errorMsg);
         return;
       }
 
-      // Try to parse the response as JSON
+      // Read raw text once and parse as JSON
+      const responseText = await response.text();
       let data;
       try {
-        const responseText = await response.text();
-        console.log('Response text length:', responseText.length);
-        console.log('Response text preview:', responseText.substring(0, 200));
-        
         if (!responseText || responseText.trim() === '') {
           throw new Error('Empty response from server');
         }
-        
         data = JSON.parse(responseText);
       } catch (parseError) {
-        console.error('JSON parse error:', parseError);
-        console.error('Response text:', await response.text());
         const errorMsg = 'Invalid response from server. Please try again.';
         setError(errorMsg);
         if (onError) onError(errorMsg);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import api from "../Authorisation/axiosConfig";
 import {
   Play,
   Pause,
@@ -31,7 +32,6 @@ const YouTubeShorts = () => {
   const playerRefs = useRef({});
   const loadingRef = useRef(false);
   const observerRef = useRef(null);
-  const YOUTUBE_API_KEY = process.env.REACT_APP_YOUTUBE_API_KEY;
 
   const loadYouTubeIFrameAPI = () => {
     if (!window.YT) {
@@ -57,60 +57,26 @@ const YouTubeShorts = () => {
     if (loadingRef.current) return;
     loadingRef.current = true;
     setLoading(true);
+    setError(null);
 
     try {
       const searchQuery = getRandomTopic();
+      const response = await api.get("/media/shorts", {
+        params: {
+          q: searchQuery,
+          ...(pageToken ? { pageToken } : {})
+        }
+      });
 
-      const response = await fetch(
-        `https://www.googleapis.com/youtube/v3/search?` +
-          `part=snippet&` +
-          `maxResults=10&` +
-          `q=${encodeURIComponent(searchQuery + " #shorts")}&` +
-          `type=video&` +
-          `videoDuration=short&` +
-          `order=date&` +
-          `videoDefinition=high&` +
-          `pageToken=${pageToken}&` +
-          `key=${YOUTUBE_API_KEY}`
-      );
+      if (!response.data?.success) {
+        throw new Error(response.data?.error || "Failed to fetch shorts");
+      }
 
-      if (!response.ok) throw new Error("Failed to fetch shorts");
-
-      const data = await response.json();
-      setPageToken(data.nextPageToken || "");
-
-      const videoIds = data.items.map((item) => item.id.videoId);
-      const detailsResponse = await fetch(
-        `https://www.googleapis.com/youtube/v3/videos?` +
-          `part=statistics,contentDetails,snippet&` +
-          `id=${videoIds.join(",")}&` +
-          `key=${YOUTUBE_API_KEY}`
-      );
-
-      if (!detailsResponse.ok) throw new Error("Failed to fetch video details");
-
-      const detailsData = await detailsResponse.json();
-
-      const newShorts = detailsData.items
-        .filter((video) => {
-          const duration = video.contentDetails.duration;
-          const match = duration.match(/PT(\d+)M?(\d+)?S?/);
-          const minutes = parseInt(match[1]) || 0;
-          const seconds = parseInt(match[2]) || 0;
-          return minutes * 60 + seconds <= 60;
-        })
-        .map((video) => ({
-          id: video.id,
-          title: video.snippet.title,
-          channelTitle: video.snippet.channelTitle,
-          likes: video.statistics.likeCount || "0",
-          comments: video.statistics.commentCount || "0",
-          description: video.snippet.description,
-        }));
-
+      setPageToken(response.data.nextPageToken || "");
+      const newShorts = Array.isArray(response.data.shorts) ? response.data.shorts : [];
       setShorts((prev) => [...prev, ...newShorts]);
     } catch (err) {
-      setError(err.message);
+      setError(err.response?.data?.error || err.message || "Failed to load shorts");
     } finally {
       setLoading(false);
       loadingRef.current = false;

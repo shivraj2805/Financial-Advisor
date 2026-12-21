@@ -21,7 +21,7 @@ import {
 import { useAuthState, setAuthState } from '../hooks/useAuthState';
 import NavBar from '../components/NavBar';
 import { toast } from 'react-toastify';
-import axios from 'axios';
+import api from '../Authorisation/axiosConfig';
 
 // Move ProfileField component outside to prevent recreation on every render
 const ProfileField = React.memo(({ icon: Icon, label, value, isEditing, field, type = "text", placeholder, min, max, formatDisplay, onInputChange }) => (
@@ -156,11 +156,7 @@ const Profile = () => {
         updateData.familySize = parseInt(editedUser.familySize);
       }
 
-      const response = await axios.put(
-        `${process.env.REACT_APP_BACKEND_URL || 'http://localhost:8080'}/api/auth/profile`,
-        updateData,
-        { withCredentials: true }
-      );
+      const response = await api.put('/auth/profile', updateData);
 
       if (response.data.success) {
         toast.dismiss(loadingToast);
@@ -552,17 +548,32 @@ const Profile = () => {
                   <span>Quick Actions</span>
                 </h3>
                 <div className="space-y-3">
-                  <button className="w-full px-4 py-3 text-left bg-gray-50 hover:bg-gray-100 rounded-xl transition-all duration-200 flex items-center space-x-3">
-                    <Shield className="w-5 h-5 text-gray-600" />
-                    <span className="font-medium text-gray-900">Privacy Settings</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!isEditing) handleEditToggle();
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="w-full px-4 py-3 text-left bg-gray-50 hover:bg-gray-100 rounded-xl transition-all duration-200 flex items-center space-x-3"
+                  >
+                    <Edit className="w-5 h-5 text-gray-600" />
+                    <span className="font-medium text-gray-900">Edit Profile Details</span>
                   </button>
-                  <button className="w-full px-4 py-3 text-left bg-gray-50 hover:bg-gray-100 rounded-xl transition-all duration-200 flex items-center space-x-3">
-                    <User className="w-5 h-5 text-gray-600" />
-                    <span className="font-medium text-gray-900">Change Password</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/goals')}
+                    className="w-full px-4 py-3 text-left bg-gray-50 hover:bg-gray-100 rounded-xl transition-all duration-200 flex items-center space-x-3"
+                  >
+                    <Star className="w-5 h-5 text-gray-600" />
+                    <span className="font-medium text-gray-900">Financial Goal Planner</span>
                   </button>
-                  <button className="w-full px-4 py-3 text-left bg-gray-50 hover:bg-gray-100 rounded-xl transition-all duration-200 flex items-center space-x-3">
-                    <Mail className="w-5 h-5 text-gray-600" />
-                    <span className="font-medium text-gray-900">Email Preferences</span>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/expenses')}
+                    className="w-full px-4 py-3 text-left bg-gray-50 hover:bg-gray-100 rounded-xl transition-all duration-200 flex items-center space-x-3"
+                  >
+                    <TrendingUp className="w-5 h-5 text-gray-600" />
+                    <span className="font-medium text-gray-900">Expense Intelligence Tracker</span>
                   </button>
                 </div>
               </div>

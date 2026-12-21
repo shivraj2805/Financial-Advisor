@@ -373,16 +373,25 @@ const UnifiedAssistant = () => {
   };
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
-            <button
-        className="w-16 h-16 bg-gradient-to-br from-green-400 to-emerald-600 rounded-full flex items-center justify-center text-white shadow-lg hover:shadow-xl hover:scale-110 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-offset-2 animate-pulse"
+    <div
+      className="fixed z-40"
+      style={{
+        bottom: 'max(0.75rem, env(safe-area-inset-bottom))',
+        right: 'max(0.75rem, env(safe-area-inset-right))'
+      }}
+    >
+      <button
+        type="button"
+        aria-label={isOpen ? 'Close Dhan Sarthi assistant' : 'Open Dhan Sarthi assistant'}
+        title="Dhan Sarthi Financial Assistant"
+        className="w-11 h-11 sm:w-12 sm:h-12 bg-gradient-to-br from-emerald-600 to-emerald-700 rounded-full flex items-center justify-center text-white shadow-lg hover:shadow-xl hover:scale-105 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
         onClick={() => setIsOpen(!isOpen)}
       >
-        <SimpleIcons.Bot className="w-7 h-7" />
-            </button>
+        <SimpleIcons.Bot className="w-5 h-5 sm:w-6 sm:h-6" />
+      </button>
 
-             {isOpen && (
-         <div className="absolute bottom-16 right-0 w-[380px] h-[420px] bg-white rounded-xl shadow-2xl border border-green-200 flex flex-col animate-fade-in overflow-hidden">
+      {isOpen && (
+        <div className="absolute bottom-14 sm:bottom-16 right-0 w-[calc(100vw-1.5rem)] sm:w-[380px] h-[420px] max-h-[75vh] bg-white rounded-xl shadow-2xl border border-green-200 flex flex-col overflow-hidden">
           {/* Animated background gradient */}
           <div className="absolute inset-0 bg-gradient-to-br from-green-50 via-white to-emerald-50 opacity-50"></div>
           

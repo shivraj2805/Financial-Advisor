@@ -552,59 +552,40 @@ const runFinancialExtraction = async (ocrText) => {
 
 exports.handleUpload = async (req, res) => {
   try {
-    console.log('🔍 OCR Upload - Request headers:', req.headers);
-    console.log('🔍 OCR Upload - Request origin:', req.headers.origin);
-    console.log('🔍 OCR Upload - Request method:', req.method);
-    console.log('🔍 OCR Upload - Request body:', req.body);
-    console.log('🔍 OCR Upload - Request file:', req.file);
-    
     if (!req.file) {
-      console.log('❌ OCR Upload - No file uploaded');
       return res.status(400).json({ error: 'No file uploaded' });
     }
 
-    console.log('📁 File received:', req.file.originalname, 'Type:', req.file.mimetype);
-
     const ocrText = await runOCR(req.file.path, req.file.mimetype);
-    
+
     if (!ocrText || ocrText.trim() === '') {
+      fs.unlink(req.file.path, () => {});
       return res.status(400).json({ error: 'No text could be extracted from the document' });
     }
 
-    console.log('📝 OCR completed, extracting financial data...');
-    
     const result = await runFinancialExtraction(ocrText);
-    
-    // Clean up the uploaded file
+
     fs.unlink(req.file.path, (err) => {
-      if (err) console.error('Error deleting file:', err);
+      if (err) console.error('Error deleting file:', err.message);
     });
 
-    console.log('✅ Financial extraction completed');
-    
-    // Ensure we always return a valid JSON response
     const response = {
       json: result,
       summary: formatSummaryWithBullets(result.analysis?.summary, result.wordCount, result.analysis)
     };
-    
-    console.log('Sending response:', JSON.stringify(response, null, 2));
-    res.json(response);
 
+    res.json(response);
   } catch (error) {
-    console.error('❌ Upload error:', error);
-    
-    // Clean up file on error
+    console.error('❌ Upload error:', error.message);
+
     if (req.file) {
       fs.unlink(req.file.path, (err) => {
-        if (err) console.error('Error deleting file:', err);
+        if (err) console.error('Error deleting file:', err.message);
       });
     }
 
-    // Always return a valid JSON response even on error
-    res.status(500).json({ 
-      error: 'Upload failed', 
-      details: error.message,
+    res.status(500).json({
+      error: 'Upload failed',
       json: {
         documentType: 'Error',
         wordCount: 0,
@@ -626,34 +607,28 @@ exports.handleUpload = async (req, res) => {
 
 exports.handleExtract = async (req, res) => {
   try {
-    const { ocrText } = req.body;
-    
-    if (!ocrText || ocrText.trim() === '') {
+    const { ocrText } = req.body || {};
+
+    if (typeof ocrText !== 'string' || ocrText.trim() === '') {
       return res.status(400).json({ error: 'No OCR text provided' });
     }
+    if (ocrText.length > 100000) {
+      return res.status(400).json({ error: 'OCR text exceeds maximum length (100,000 characters)' });
+    }
 
-    console.log('📝 Processing provided OCR text...');
-    
     const result = await runFinancialExtraction(ocrText);
-    
-    console.log('✅ Financial extraction completed');
-    
-    // Ensure we always return a valid JSON response
+
     const response = {
       json: result,
       summary: formatSummaryWithBullets(result.analysis?.summary, result.wordCount, result.analysis)
     };
-    
-    console.log('Sending response:', JSON.stringify(response, null, 2));
-    res.json(response);
 
+    res.json(response);
   } catch (error) {
-    console.error('❌ Extraction error:', error);
-    
-    // Always return a valid JSON response even on error
-    res.status(500).json({ 
-      error: 'Extraction failed', 
-      details: error.message,
+    console.error('❌ Extraction error:', error.message);
+
+    res.status(500).json({
+      error: 'Extraction failed',
       json: {
         documentType: 'Error',
         wordCount: 0,
@@ -671,4 +646,6 @@ exports.handleExtract = async (req, res) => {
       summary: formatSummaryWithBullets('Text analysis failed', 0, null)
     });
   }
-}; 
+};
+
+exports.runOCR = runOCR;

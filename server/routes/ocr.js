@@ -3,71 +3,39 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const passport = require('passport');
+const rateLimit = require('express-rate-limit');
 const { handleUpload, handleExtract } = require('../controllers/ocrController');
 
-// Add CORS headers for OCR routes
-router.use((req, res, next) => {
-  console.log('🔍 OCR Route - Origin:', req.headers.origin);
-  console.log('🔍 OCR Route - Method:', req.method);
-  console.log('🔍 OCR Route - Path:', req.path);
-  console.log('🔍 OCR Route - Headers:', req.headers);
-  
-  // Set CORS headers - be more specific about allowed origins
-  const origin = req.headers.origin;
-  const allowedOrigins = [
-    'https://financial-advisior.vercel.app',
-    'https://financial-advisior-wppj.onrender.com',
-    'https://financial-advisior.onrender.com',
-    'http://localhost:3000',
-    'http://localhost:8080'
-  ];
-  
-  if (origin && allowedOrigins.includes(origin)) {
-    res.header('Access-Control-Allow-Origin', origin);
-    console.log('✅ OCR CORS - Origin allowed:', origin);
-  } else if (origin && /^https:\/\/.*\.vercel\.app$/.test(origin)) {
-    res.header('Access-Control-Allow-Origin', origin);
-    console.log('✅ OCR CORS - Vercel origin allowed:', origin);
-  } else {
-    res.header('Access-Control-Allow-Origin', '*');
-    console.log('✅ OCR CORS - Wildcard origin set');
-  }
-  
-  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
-  res.header('Access-Control-Allow-Credentials', 'true');
-  
-  // Handle preflight requests
-  if (req.method === 'OPTIONS') {
-    console.log('✅ OCR CORS - Handling preflight request');
-    res.status(200).end();
-    return;
-  }
-  
-  next();
+const authenticateUser = passport.authenticate('jwt', { session: false });
+
+const ocrRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many OCR requests. Please try again later.' }
 });
 
 // Ensure uploads directory exists
 const uploadsDir = path.join(__dirname, '../uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
-  console.log('Created uploads directory:', uploadsDir);
 }
 
-// Configure multer with better error handling
-const upload = multer({ 
+// Configure multer with strict size & MIME limits
+const upload = multer({
   dest: uploadsDir,
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB limit
     files: 1
   },
   fileFilter: (req, file, cb) => {
-    // Check file type
     const allowedTypes = [
       'image/jpeg', 'image/png', 'image/gif', 'image/bmp', 'image/webp',
       'application/pdf'
     ];
-    
+
     if (allowedTypes.includes(file.mimetype)) {
       cb(null, true);
     } else {
@@ -89,19 +57,16 @@ const handleMulterError = (error, req, res, next) => {
   next();
 };
 
-
-
-// Test endpoint to verify OCR route is accessible
-router.get('/test', (req, res) => {
-  console.log('🔍 OCR Test - Request received');
-  res.json({ 
-    success: true, 
+// Protected OCR endpoints
+router.get('/test', authenticateUser, (req, res) => {
+  res.json({
+    success: true,
     message: 'OCR route is accessible',
     timestamp: new Date().toISOString()
   });
 });
 
-router.post('/upload-financial-doc', upload.single('file'), handleMulterError, handleUpload);
-router.post('/extract-financial-info', handleExtract);
+router.post('/upload-financial-doc', authenticateUser, ocrRateLimiter, upload.single('file'), handleMulterError, handleUpload);
+router.post('/extract-financial-info', authenticateUser, ocrRateLimiter, handleExtract);
 
-module.exports = router; 
+module.exports = router;

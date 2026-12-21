@@ -1,5 +1,9 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const User = require('../models/User');
+
+const oauthExchangeCodes = new Map();
+const oauthExchangeCodeTtlMs = 60 * 1000;
 
 // Generate JWT token
 const generateToken = (userId) => {
@@ -26,11 +30,57 @@ exports.googleCallback = (req, res) => {
     
     console.log('✅ Google OAuth callback - Token generated and cookie set');
     
-    // Redirect to success page with token for frontend storage
-    res.redirect(`${process.env.FRONTEND_URL}/success-login?access_token=${token}&user_id=${req.user._id}`);
+    const now = Date.now();
+    for (const [code, exchange] of oauthExchangeCodes) {
+      if (exchange.expiresAt <= now) oauthExchangeCodes.delete(code);
+    }
+
+    const code = crypto.randomBytes(32).toString('hex');
+    oauthExchangeCodes.set(code, {
+      token,
+      userId: req.user._id,
+      expiresAt: now + oauthExchangeCodeTtlMs
+    });
+
+    res.redirect(`${process.env.FRONTEND_URL}/success-login?code=${code}`);
   } catch (error) {
     console.error('❌ Error during Google callback:', error);
     res.redirect(`${process.env.FRONTEND_URL}/login?error=login_failed`);
+  }
+};
+
+exports.exchangeOAuthCode = async (req, res) => {
+  const code = req.body?.code;
+  const exchange = typeof code === 'string' ? oauthExchangeCodes.get(code) : null;
+
+  if (!exchange || exchange.expiresAt <= Date.now()) {
+    if (exchange) oauthExchangeCodes.delete(code);
+    return res.status(401).json({ success: false, message: 'Invalid or expired OAuth code' });
+  }
+
+  oauthExchangeCodes.delete(code);
+
+  try {
+    const user = await User.findById(exchange.userId);
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Invalid or expired OAuth code' });
+    }
+
+    res.cookie('token', exchange.token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+
+    return res.json({
+      success: true,
+      user: user.toJSON(),
+      token: exchange.token
+    });
+  } catch (error) {
+    console.error('❌ OAuth code exchange error:', error);
+    return res.status(500).json({ success: false, message: 'Internal server error' });
   }
 };
 
@@ -93,64 +143,65 @@ exports.login = async (req, res) => {
 // User registration
 exports.register = async (req, res) => {
   try {
-    console.log('🔍 Registration attempt started');
-    console.log('🔍 Request body:', req.body);
-    
-    const { name, email, password } = req.body;
-    
-    if (!name || !email || !password) {
-      console.log('❌ Missing required fields');
+    const rawName = req.body?.name;
+    const rawEmail = req.body?.email;
+    const rawPassword = req.body?.password;
+
+    if (
+      typeof rawName !== 'string' ||
+      typeof rawEmail !== 'string' ||
+      typeof rawPassword !== 'string' ||
+      !rawName.trim() ||
+      !rawEmail.trim() ||
+      !rawPassword
+    ) {
       return res.status(400).json({ message: 'Name, email, and password are required' });
     }
-    
-    console.log('🔍 All fields present, checking existing user...');
-    
+
+    const name = rawName.trim();
+    const email = rawEmail.trim().toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email) || email.length > 254) {
+      return res.status(400).json({ message: 'Please enter a valid email address' });
+    }
+    if (name.length > 100) {
+      return res.status(400).json({ message: 'Name must be 100 characters or fewer' });
+    }
+    if (rawPassword.length < 6 || rawPassword.length > 128) {
+      return res.status(400).json({ message: 'Password must be between 6 and 128 characters' });
+    }
+
     // Check if user already exists
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
-    console.log('🔍 Existing user check:', existingUser ? 'User exists' : 'No existing user');
-    
+    const existingUser = await User.findOne({ email });
     if (existingUser) {
-      console.log('❌ User already exists');
       return res.status(400).json({ message: 'User with this email already exists' });
     }
-    
-    console.log('🔍 Creating new user object...');
-    // Create new user
+
+    const usernameBase = email.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 24) || 'user';
+    const uniqueUsername = `${usernameBase}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
+
     const user = new User({
       name,
-      email: email.toLowerCase(),
-      username: email.toLowerCase().split('@')[0], // Generate username from email
-      password
+      email,
+      username: uniqueUsername,
+      password: rawPassword
     });
-    
-    console.log('🔍 User object created, attempting to save...');
+
     await user.save();
-    console.log('✅ User saved successfully');
-    
-    console.log('🔍 Generating token...');
-    // Generate token
+
     const token = generateToken(user._id);
-    
-    console.log('🔍 Setting cookie...');
-    // Set cookie
-    res.cookie('token', token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-    });
-    
-    console.log('✅ Registration successful for:', user.email);
+    res.cookie('token', token, getCookieOptions());
+
     res.status(201).json({
       success: true,
       user: user.toJSON(),
       token
     });
   } catch (error) {
-    console.error('❌ Registration error:', error);
-    console.error('❌ Error details:', error.message);
-    console.error('❌ Error stack:', error.stack);
-    if (error.code) console.error('❌ Error code:', error.code);
+    console.error('❌ Registration error:', error.message);
+    if (error.name === 'ValidationError' || error.code === 11000) {
+      return res.status(400).json({ message: 'Invalid registration data or duplicate account' });
+    }
     res.status(500).json({ message: 'Internal server error' });
   }
 };
@@ -158,23 +209,16 @@ exports.register = async (req, res) => {
 // Get current user
 exports.getUser = (req, res) => {
   try {
-    console.log('🔍 getUser - Request headers:', req.headers);
-    console.log('🔍 getUser - Cookies:', req.cookies);
-    console.log('🔍 getUser - User from passport:', req.user);
-    
     if (!req.user) {
-      console.log('❌ getUser - No user found in request');
       return res.status(401).json({ message: 'User not authenticated' });
     }
-    
-    console.log('✅ getUser - User found:', req.user.email);
-    
+
     res.json({
       success: true,
       user: req.user.toJSON()
     });
   } catch (error) {
-    console.error('❌ Error fetching user details:', error);
+    console.error('❌ Error fetching user details:', error.message);
     res.status(500).json({ message: 'Internal server error' });
   }
 };

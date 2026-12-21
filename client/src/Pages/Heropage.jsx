@@ -7,6 +7,7 @@ import {
   Users,
   Shield,
   BadgeDollarSign,
+  PiggyBank,
   Play,
   Pause,
   ArrowUpRight,
@@ -22,7 +23,7 @@ import {
   Compass,
   Newspaper as News,
   Calculator as Calc,
-  BadgeSwissFranc, FileText, Bot ,Receipt
+  BadgeSwissFranc, FileText, Bot ,Receipt, Target
 } from "lucide-react";
 
 import Features from "../components/Features";
@@ -216,6 +217,24 @@ const translations = {
           description: "Learn financial concepts through interactive games and quizzes",
           link: "/game",
           icon: BookOpen,
+        },
+        {
+          title: "Mutual Fund Discovery & SIP",
+          description: "Explore real Indian mutual funds, historical SIP XIRR, comparisons, and Gemini AI insights",
+          link: "/mutual-funds",
+          icon: Calculator,
+        },
+        {
+          title: "Retirement Planner",
+          description: "Calculate inflation-adjusted retirement corpus, required SIP, withdrawal depletion, and Gemini AI roadmap",
+          link: "/retirement",
+          icon: PiggyBank,
+        },
+        {
+          title: "Financial Goal Planner",
+          description: "Plan House, Education, Car & custom goals with inflation targets, SIP linking, progress tracking, and Gemini AI",
+          link: "/goals",
+          icon: Target,
         },
       ]
       

@@ -5,13 +5,20 @@ import 'react-toastify/dist/ReactToastify.css';
 import { io } from 'socket.io-client';
 import AuthContext from '../Authorisation/AuthProvider';
 
-const API = process.env.REACT_APP_BACKEND_URL;
+import api from '../Authorisation/axiosConfig';
+
+const API = (process.env.REACT_APP_BACKEND_URL || 'http://localhost:8080').replace(/\/+$/, '');
 
 // --- SOCKET.IO CLIENT SINGLETON ---
 let socket;
 function getSocket() {
   if (!socket) {
-    socket = io(API, { transports: ['websocket'] });
+    const token = localStorage.getItem('token');
+    socket = io(API, {
+      transports: ['websocket', 'polling'],
+      withCredentials: true,
+      ...(token ? { auth: { token } } : {})
+    });
   }
   return socket;
 }
@@ -35,8 +42,9 @@ const CommunityChat = ({ communityId, userId, userName }) => {
     s.emit('joinCommunity', communityId);
 
     // Fetch initial messages
-    axios.get(`${API}/api/communities/${communityId}/messages`)
-      .then(res => setMessages(res.data));
+    api.get(`/communities/${communityId}/messages`)
+      .then(res => setMessages(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setMessages([]));
 
     // Listen for new messages
     const handleNewMessage = (msg) => {

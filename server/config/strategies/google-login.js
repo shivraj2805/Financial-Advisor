@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const User = require('../../models/User');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 
@@ -8,38 +9,54 @@ module.exports = (passport) => {
     callbackURL: `${process.env.BACKEND_URL}/api/auth/google/callback`
   }, async (accessToken, refreshToken, profile, done) => {
     try {
-      // Check if user already exists
+      const primaryEmailObj = Array.isArray(profile.emails) ? profile.emails[0] : null;
+      const email = typeof primaryEmailObj?.value === 'string'
+        ? primaryEmailObj.value.trim().toLowerCase()
+        : '';
+      const photo = Array.isArray(profile.photos) && typeof profile.photos[0]?.value === 'string'
+        ? profile.photos[0].value
+        : undefined;
+
+      // Check if user already exists by Google ID
       let user = await User.findOne({ googleId: profile.id });
-      
       if (user) {
-        // Update last login
         user.lastLogin = new Date();
         await user.save();
         return done(null, user);
       }
-      
+
+      if (!email) {
+        return done(new Error('Google profile did not include an email address'), null);
+      }
+
       // Check if user exists with same email but different auth method
-      user = await User.findOne({ email: profile.emails[0].value });
-      
+      user = await User.findOne({ email });
       if (user) {
-        // Link Google account to existing user
+        if (!user.isEmailVerified) {
+          return done(
+            new Error('An unverified account with this email already exists. Sign in with password first.'),
+            null
+          );
+        }
         user.googleId = profile.id;
-        user.picture = profile.photos[0].value;
+        if (photo) user.picture = photo;
         user.lastLogin = new Date();
         await user.save();
         return done(null, user);
       }
-      
-      // Create new user
+
+      const usernameBase = email.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 24) || 'user';
+      const uniqueUsername = `${usernameBase}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
+
       user = new User({
         googleId: profile.id,
-        name: profile.displayName,
-        email: profile.emails[0].value,
-        username: profile.emails[0].value.split('@')[0] + '_' + Date.now(), // Generate unique username
-        picture: profile.photos[0].value,
-        isEmailVerified: true // Google emails are verified
+        name: profile.displayName || usernameBase,
+        email,
+        username: uniqueUsername,
+        ...(photo ? { picture: photo } : {}),
+        isEmailVerified: primaryEmailObj?.verified !== false
       });
-      
+
       await user.save();
       return done(null, user);
     } catch (error) {

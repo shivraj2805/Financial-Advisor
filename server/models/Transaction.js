@@ -127,6 +127,8 @@ TransactionSchema.index({ type: 1 });
 TransactionSchema.index({ category: 1 });
 TransactionSchema.index({ amount: 1 });
 TransactionSchema.index({ userId: 1 }); // Add index for user-specific queries
+TransactionSchema.index({ userId: 1, date: -1 });
+TransactionSchema.index({ userId: 1, updatedAt: -1 });
 
 // Pre-save middleware to update the updatedAt field
 TransactionSchema.pre('save', function(next) {
@@ -254,28 +256,32 @@ TransactionSchema.statics.getSummary = async function(userId) {
 };
 
 // Static method to get transactions with filters
-TransactionSchema.statics.getFilteredTransactions = async function(filters, userId) {
+TransactionSchema.statics.getFilteredTransactions = async function(filters = {}, userId) {
     const query = userId ? { userId } : {};
-    
-    if (filters.type && filters.type !== 'All') {
-        query.type = filters.type;
+
+    if (typeof filters?.type === 'string' && filters.type !== 'All') {
+        query.type = filters.type.trim();
     }
-    
-    if (filters.category && filters.category !== 'All') {
-        query.category = filters.category;
+
+    if (typeof filters?.category === 'string' && filters.category !== 'All') {
+        query.category = filters.category.trim();
     }
-    
-    if (filters.source && filters.source !== 'All') {
-        query.source = filters.source;
+
+    if (typeof filters?.source === 'string' && filters.source !== 'All') {
+        query.source = filters.source.trim();
     }
-    
-    if (filters.startDate && filters.endDate) {
-        query.date = {
-            $gte: new Date(filters.startDate),
-            $lte: new Date(filters.endDate)
-        };
+
+    if (filters?.startDate && filters?.endDate) {
+        const start = new Date(filters.startDate);
+        const end = new Date(filters.endDate);
+        if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
+            query.date = {
+                $gte: start,
+                $lte: end
+            };
+        }
     }
-    
+
     return await this.find(query).sort({ date: -1 });
 };
 

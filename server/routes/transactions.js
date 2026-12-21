@@ -1,27 +1,31 @@
 const express = require('express');
 const router = express.Router();
-const transactionController = require('../controllers/transactionController');
 const passport = require('passport');
+const rateLimit = require('express-rate-limit');
+const transactionController = require('../controllers/transactionController');
 
-// Authentication middleware
 const authenticateUser = passport.authenticate('jwt', { session: false });
 
-// Middleware for logging requests
-const requestLogger = (req, res, next) => {
-    console.log(`${new Date().toISOString()} - ${req.method} ${req.originalUrl}`);
-    if (req.body && Object.keys(req.body).length > 0) {
-        console.log('Request Body:', req.body);
-    }
-    next();
-};
+const transactionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 240,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many transaction requests. Please slow down.' }
+});
 
-// Apply logging middleware to all routes
-router.use(requestLogger);
+const receiptAiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many receipt processing requests. Please wait a moment.' }
+});
 
-// Apply authentication middleware to all routes
 router.use(authenticateUser);
+router.use(transactionLimiter);
 
-// GET /api/transactions - Get all transactions
+// GET /api/transactions - Get transactions
 router.get('/', transactionController.getTransactions);
 
 // POST /api/transactions - Add a new transaction
@@ -37,15 +41,13 @@ router.post('/receipt', transactionController.addTransactionFromReceipt);
 router.post('/receipt/batch', transactionController.addMultipleTransactionsFromReceipt);
 
 // POST /api/transactions/process-receipt - Process receipt with OCR
-router.post('/process-receipt', transactionController.processReceipt);
+router.post('/process-receipt', receiptAiLimiter, transactionController.processReceipt);
 
 // POST /api/transactions/process-receipt-gemini - Process receipt with Gemini AI
-router.post('/process-receipt-gemini', transactionController.processReceiptWithGemini);
+router.post('/process-receipt-gemini', receiptAiLimiter, transactionController.processReceiptWithGemini);
 
 // POST /api/transactions/upload-receipt - Upload receipt file
-router.post('/upload-receipt', transactionController.uploadReceipt);
-
-
+router.post('/upload-receipt', receiptAiLimiter, transactionController.uploadReceipt);
 
 // DELETE /api/transactions/:id - Delete a transaction
 router.delete('/:id', transactionController.deleteTransaction);
@@ -58,12 +60,10 @@ router.get('/categories', transactionController.getCategories);
 
 // Error handling middleware for this router
 router.use((error, req, res, next) => {
-    console.error('Transaction route error:', error.message);
-    res.status(500).json({
-        error: 'Transaction operation failed',
-        message: error.message,
-        path: req.originalUrl
-    });
+  console.error('Transaction route error:', error.message);
+  res.status(500).json({
+    error: 'Transaction operation failed'
+  });
 });
 
 module.exports = router;

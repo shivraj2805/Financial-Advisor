@@ -159,7 +159,15 @@ if (typeof window !== 'undefined') {
     document.addEventListener('DOMContentLoaded', initializeGlobalState);
   }
   
-  // Add storage event listener for cross-tab synchronization
+  // Add storage and auth-cleared listeners for synchronized logout
+  window.addEventListener('finadvise:auth-cleared', () => {
+    updateAuthState({
+      isAuthenticated: false,
+      user: null,
+      loading: false
+    });
+  });
+
   window.addEventListener('storage', (e) => {
     console.log('🔄 Storage event detected:', e.key);
     if (e.key === 'user' || e.key === 'token') {

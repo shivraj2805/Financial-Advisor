@@ -23,17 +23,41 @@ api.interceptors.request.use(
   }
 );
 
-// Response interceptor to handle auth errors
+const PUBLIC_PATHS = [
+  '/',
+  '/login',
+  '/register',
+  '/success-login',
+  '/ppf',
+  '/sip',
+  '/retirement',
+  '/goals',
+  '/mutual-funds',
+  '/chatbot',
+  '/dairy',
+  '/stories'
+];
+
+function isPublicPath(pathname) {
+  if (!pathname) return true;
+  if (PUBLIC_PATHS.includes(pathname)) return true;
+  return pathname.startsWith('/mutual-funds/');
+}
+
+// Response interceptor to handle auth errors without evicting guests on public pages
 api.interceptors.response.use(
   (response) => {
     return response;
   },
   (error) => {
     if (error.response?.status === 401) {
-      // Clear local storage and redirect to login
       localStorage.removeItem('user');
       localStorage.removeItem('token');
-      window.location.href = '/login';
+      window.dispatchEvent(new Event('finadvise:auth-cleared'));
+
+      if (!isPublicPath(window.location.pathname)) {
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }
