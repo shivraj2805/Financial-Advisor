@@ -34,6 +34,13 @@ Financial Advisor is a sophisticated web application designed to democratize fin
 - **Receipt Processing** - OCR-powered receipt scanning and data extraction
 - **User-specific Data** - Secure, isolated transaction storage
 
+### 📈 **Investment & Financial Planning**
+- **SIP Investment Planner** - Calculate regular and step-up SIPs, compare investment scenarios, and save plans
+- **Mutual Fund Discovery** - Search and compare funds, review NAV and historical performance, and manage a personal watchlist
+- **Retirement Planner** - Estimate retirement corpus and required SIPs, compare scenarios, and model retirement withdrawals
+- **Financial Goal Planner** - Plan savings goals, calculate required contributions, link SIP plans, and track progress
+- **AI Expense Intelligence** - Analyze spending patterns, view forecasts and anomaly alerts, and get budget recommendations and AI insights
+
 ### 🤖 **AI-Powered Features**
 - **Financial Chatbot** - AI-powered financial advice and guidance
 - **Advanced Financial Advisor** - Sophisticated AI consultation system
