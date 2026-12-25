@@ -139,14 +139,14 @@ TransactionSchema.pre('save', function(next) {
 // Static method to get summary
 TransactionSchema.statics.getSummary = async function(userId) {
     const query = userId ? { userId } : {};
-    const transactions = await this.find(query);
+    const transactions = await this.find(query).sort({ date: -1 }).lean();
     
     const summary = {
         totalTransactions: transactions.length,
         totalIncome: 0,
         totalExpense: 0,
         balance: 0,
-        recentTransactions: await this.find(query).sort({ date: -1 }).limit(5),
+        recentTransactions: transactions.slice(0, 5),
         categoryBreakdown: {},
         monthlyBreakdown: {},
         averageMonthlyExpense: 0,

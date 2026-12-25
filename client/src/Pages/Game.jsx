@@ -508,7 +508,10 @@ const Game = () => {
             </div>
             <div className="text-center p-4 bg-orange-50 rounded-lg">
               <div className="text-2xl font-bold text-orange-600">
-                {Math.max(...Object.values(userProgress).map(game => game?.level || 1))}
+                {(() => {
+                  const levels = Object.values(userProgress).map((game) => Number(game?.level) || 1);
+                  return levels.length > 0 ? Math.max(...levels) : 1;
+                })()}
               </div>
               <div className="text-sm text-gray-600">Highest Level</div>
             </div>

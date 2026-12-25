@@ -19,6 +19,7 @@ import {
   FaEyeSlash
 } from 'react-icons/fa';
 import AuthContext from '../../Authorisation/AuthProvider';
+import api from '../../Authorisation/axiosConfig';
 import dayjs from 'dayjs';
 import './qna.css';
 
@@ -34,8 +35,6 @@ import RegistrationModal from './RegistrationModal';
 import EditMeetingModal from './EditMeetingModal';
 import AttendeesModal from './AttendeesModal';
 import NotificationToast from './NotificationToast';
-
-const API_URL = process.env.REACT_APP_BACKEND_URL || "http://localhost:8080";
 
 const QnaPage = () => {
   // Core state
@@ -146,14 +145,14 @@ const QnaPage = () => {
       setLoading(true);
       try {
         const [upcomingRes, archivedRes, liveRes] = await Promise.allSettled([
-          fetch(`${API_URL}/api/meetings/upcoming`),
-          fetch(`${API_URL}/api/meetings/archived`),
-          fetch(`${API_URL}/api/meetings/live`)
+          api.get('/meetings/upcoming'),
+          api.get('/meetings/archived'),
+          api.get('/meetings/live')
         ]);
 
-        const upcoming = upcomingRes.status === 'fulfilled' ? await upcomingRes.value.json() : [];
-        const archived = archivedRes.status === 'fulfilled' ? await archivedRes.value.json() : [];
-        const live = liveRes.status === 'fulfilled' ? await liveRes.value.json() : null;
+        const upcoming = upcomingRes.status === 'fulfilled' && Array.isArray(upcomingRes.value.data) ? upcomingRes.value.data : [];
+        const archived = archivedRes.status === 'fulfilled' && Array.isArray(archivedRes.value.data) ? archivedRes.value.data : [];
+        const live = liveRes.status === 'fulfilled' ? liveRes.value.data : null;
 
         setUpcomingSessions(upcoming || []);
         setArchivedSessions(archived || []);
@@ -237,21 +236,17 @@ const QnaPage = () => {
   const fetchUserData = async () => {
     try {
       const [registrationsRes, bookmarksRes] = await Promise.allSettled([
-        fetch(`${API_URL}/api/meetings/user/registrations`, {
-          headers: { 'Authorization': `Bearer ${user?.id || 'anonymous'}` }
-        }),
-        fetch(`${API_URL}/api/meetings/user/bookmarks`, {
-          headers: { 'Authorization': `Bearer ${user?.id || 'anonymous'}` }
-        })
+        api.get('/meetings/user/registrations'),
+        api.get('/meetings/user/bookmarks')
       ]);
 
-      if (registrationsRes.status === 'fulfilled' && registrationsRes.value.ok) {
-        const registrations = await registrationsRes.value.json();
+      if (registrationsRes.status === 'fulfilled' && Array.isArray(registrationsRes.value.data)) {
+        const registrations = registrationsRes.value.data;
         setRegisteredSessions(new Set(registrations.map(reg => reg.sessionId)));
       }
 
-      if (bookmarksRes.status === 'fulfilled' && bookmarksRes.value.ok) {
-        const bookmarks = await bookmarksRes.value.json();
+      if (bookmarksRes.status === 'fulfilled' && Array.isArray(bookmarksRes.value.data)) {
+        const bookmarks = bookmarksRes.value.data;
         setBookmarkedSessions(new Set(bookmarks.map(bookmark => bookmark.sessionId)));
       }
     } catch (error) {
@@ -291,12 +286,6 @@ const QnaPage = () => {
     
     setCreating(true);
     try {
-      const userIdentifier = user?.primaryEmailAddress?.emailAddress || 
-                            user?.email || 
-                            user?.id || 
-                            user?.emailAddress ||
-                            'anonymous';
-      
       const payload = {
         ...form,
         title: form.title.trim(),
@@ -305,25 +294,10 @@ const QnaPage = () => {
         expert: form.expert.trim(),
         joinUrl: form.joinUrl.trim(),
         youtubeUrl: form.youtubeUrl.trim(),
-        tags: form.tags ? form.tags.split(',').map(t => t.trim()).filter(Boolean) : [],
-        creator: userIdentifier
+        tags: form.tags ? form.tags.split(',').map(t => t.trim()).filter(Boolean) : []
       };
 
-      const res = await fetch(`${API_URL}/api/meetings`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${user?.id || 'anonymous'}`
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Failed to create meeting');
-      }
-
-      const result = await res.json();
+      await api.post('/meetings', payload);
       setFormSuccess('Meeting created successfully!');
       setShowCreateModal(false);
       setForm({
@@ -380,19 +354,7 @@ const QnaPage = () => {
         goals: registrationForm.goals
       };
 
-      const res = await fetch(`${API_URL}/api/meetings/${selectedSession._id}/register`, {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${user?.id || 'anonymous'}`
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Registration failed');
-      }
+      await api.post(`/meetings/${selectedSession._id}/register`, payload);
 
       setRegistrationSuccess('Successfully registered for the session!');
       setShowRegistrationModal(false);
@@ -431,19 +393,7 @@ const QnaPage = () => {
         tags: editForm.tags ? editForm.tags.split(',').map(t => t.trim()).filter(Boolean) : []
       };
 
-      const res = await fetch(`${API_URL}/api/meetings/${editingId}`, {
-        method: 'PUT',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${user?.id || 'anonymous'}`
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Failed to update meeting');
-      }
+      await api.put(`/meetings/${editingId}`, payload);
 
       setFormSuccess('Meeting updated successfully!');
       setShowEditModal(false);
@@ -465,15 +415,7 @@ const QnaPage = () => {
     
     setActionLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/meetings/${sessionId}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${user?.id || 'anonymous'}` }
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Failed to delete meeting');
-      }
+      await api.delete(`/meetings/${sessionId}`);
 
       setActionSuccess('Meeting deleted successfully!');
       refreshSessions();
@@ -489,16 +431,9 @@ const QnaPage = () => {
   const handleViewAttendees = async (sessionId) => {
     setActionLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/meetings/${sessionId}/attendees`, {
-        headers: { 'Authorization': `Bearer ${user?.id || 'anonymous'}` }
-      });
+      const res = await api.get(`/meetings/${sessionId}/attendees`);
 
-      if (!res.ok) {
-        throw new Error('Failed to fetch attendees');
-      }
-
-      const attendees = await res.json();
-      setSessionAttendees(attendees);
+      setSessionAttendees(Array.isArray(res.data) ? res.data : []);
       setShowAttendeesModal(true);
     } catch (err) {
       console.error('Fetch attendees error:', err);
@@ -512,15 +447,7 @@ const QnaPage = () => {
   const handleGoLive = async (sessionId) => {
     setActionLoading(true);
     try {
-      const res = await fetch(`${API_URL}/api/meetings/${sessionId}/go-live`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${user?.id || 'anonymous'}` }
-      });
-
-      if (!res.ok) {
-        const errorData = await res.json().catch(() => ({}));
-        throw new Error(errorData.error || errorData.message || 'Failed to go live');
-      }
+      await api.post(`/meetings/${sessionId}/live`);
 
       setActionSuccess('Session is now live!');
       refreshSessions();
@@ -624,15 +551,10 @@ const QnaPage = () => {
     
     try {
       const isBookmarked = bookmarkedSessions.has(sessionId);
-      const method = isBookmarked ? 'DELETE' : 'POST';
-      
-      const res = await fetch(`${API_URL}/api/meetings/${sessionId}/bookmark`, {
-        method,
-        headers: { 'Authorization': `Bearer ${user?.id || 'anonymous'}` }
-      });
-
-      if (!res.ok) {
-        throw new Error('Failed to update bookmark');
+      if (isBookmarked) {
+        await api.delete(`/meetings/${sessionId}/bookmark`);
+      } else {
+        await api.post(`/meetings/${sessionId}/bookmark`);
       }
 
       if (isBookmarked) {
@@ -723,10 +645,13 @@ const QnaPage = () => {
   };
 
   const isMeetingCreator = (session) => {
-    return user && (session.creator === user.id || 
-                   session.creator === user.email || 
-                   session.creator === user.primaryEmailAddress?.emailAddress ||
-                   isAdmin);
+    const authUserId = user?._id ? String(user._id) : user?.id ? String(user.id) : null;
+    return Boolean(user) && (
+      (authUserId && session.creator === authUserId) ||
+      session.creator === user.email ||
+      session.creator === user.primaryEmailAddress?.emailAddress ||
+      isAdmin
+    );
   };
 
   const isRegisteredForSession = (sessionId) => {

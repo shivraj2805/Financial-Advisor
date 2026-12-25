@@ -14,7 +14,7 @@ import {
 } from "recharts";
 import NavBar from "../components/NavBar";
 
-const EMICalculator = () => {
+const EMICalculator = ({ embedded = false }) => {
   const [principalAmount, setPrincipalAmount] = useState(1000000);
   const [interestRate, setInterestRate] = useState(8.5);
   const [loanTenure, setLoanTenure] = useState(15);
@@ -104,10 +104,10 @@ const EMICalculator = () => {
 
   return (
     <>
-      <NavBar language={language} toggleLanguage={() => {}} />
+      {!embedded && <NavBar language={language} toggleLanguage={() => {}} />}
       
-      <div className="mx-auto p-6 space-y-8 bg-gradient-to-tr from-purple-300 to-purple-50 min-h-screen">
-        <div className="bg-white bg-opacity-90 rounded-xl shadow-lg p-6 space-y-6 mt-16">
+      <div className="mx-auto p-6 space-y-8 bg-gradient-to-tr from-purple-300 to-purple-50 min-h-screen pb-24">
+        <div className={`bg-white bg-opacity-90 rounded-xl shadow-lg p-6 space-y-6 ${embedded ? "" : "mt-16"}`}>
           <h2 className="text-2xl font-bold text-gray-800">EMI Calculator</h2>
 
           {/* Monthly EMI Display */}

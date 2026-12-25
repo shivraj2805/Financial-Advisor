@@ -130,35 +130,22 @@ export const AuthProvider = ({ children }) => {
 
   const verifyAuth = async () => {
     try {
-      console.log('🔍 Verifying authentication with server...');
-      // Get token from localStorage
-      const token = localStorage.getItem('token');
-      if (!token) {
-        throw new Error('No token found');
-      }
-      
+      // Verify session via HttpOnly cookie and/or Authorization header
       const response = await api.get('/auth/verify');
-      
-      if (response.data.success) {
-        console.log('✅ Server verification successful');
+
+      if (response.data?.success && response.data?.user) {
         setUser(response.data.user);
         setIsAuthenticated(true);
         localStorage.setItem("user", JSON.stringify(response.data.user));
-        // Update global state
         setAuthState({
           user: response.data.user,
           isAuthenticated: true,
           loading: false
         });
       } else {
-        console.log('❌ Server verification failed - clearing auth state');
-        // Clear authentication state if verification fails
         clearAuth();
       }
     } catch (error) {
-      console.error("Auth verification failed:", error);
-      // Always clear auth state on server errors to prevent stale data
-      console.log('❌ Server error during verification - clearing auth state');
       clearAuth();
     } finally {
       setLoading(false);
@@ -166,24 +153,35 @@ export const AuthProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    // Always verify with server first, regardless of localStorage
+    // Always verify active session with server (supports HttpOnly cookie-only auth)
     const authData = getAuthData();
-    
-    if (authData.isAuthenticated) {
-      // We have stored data, but still need to verify with server
-      console.log('🔍 Found stored auth data, verifying with server...');
+    if (authData.isAuthenticated || localStorage.getItem('user') || localStorage.getItem('token')) {
       verifyAuth();
     } else {
-      // No stored data, ensure we're logged out
-      setUser(null);
-      setIsAuthenticated(false);
-      setLoading(false);
-      // Update global state
-      setAuthState({
-        user: null,
-        isAuthenticated: false,
-        loading: false
-      });
+      // Attempt cookie-only verification quietly without stale local state
+      api.get('/auth/verify')
+        .then((response) => {
+          if (response.data?.success && response.data?.user) {
+            setUser(response.data.user);
+            setIsAuthenticated(true);
+            localStorage.setItem("user", JSON.stringify(response.data.user));
+            setAuthState({
+              user: response.data.user,
+              isAuthenticated: true,
+              loading: false
+            });
+          } else {
+            setAuthState({ user: null, isAuthenticated: false, loading: false });
+          }
+        })
+        .catch(() => {
+          setUser(null);
+          setIsAuthenticated(false);
+          setAuthState({ user: null, isAuthenticated: false, loading: false });
+        })
+        .finally(() => {
+          setLoading(false);
+        });
     }
   }, []);
 

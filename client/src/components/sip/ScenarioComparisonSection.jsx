@@ -283,8 +283,8 @@ const ScenarioComparisonSection = ({
         />
       ) : (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+          <div className="w-full max-w-full overflow-x-auto rounded-lg border border-gray-200">
+            <table className="min-w-[680px] w-full text-sm">
               <thead>
                 <tr className="bg-gray-100 text-gray-700">
                   <th className="p-2.5 text-left">Scenario</th>

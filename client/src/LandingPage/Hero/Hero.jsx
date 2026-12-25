@@ -172,15 +172,15 @@ const Hero = () => {
         </p>
 
         {/* Feature Grid */}
-        <div className="grid grid-cols-2 gap-4 mb-8 w-full max-w-md">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-8 w-full max-w-md">
           {features.map((feature, index) => (
             <div
               key={feature.label}
               className="feature-card-modern bg-white border border-gray-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-all duration-300 animate-fade-in-up group cursor-pointer"
               style={{ animationDelay: `${0.4 + index * 0.1}s` }}
             >
-              <div className="flex items-center space-x-4">
-                <div className={`w-12 h-12 bg-gradient-to-br ${feature.color} rounded-lg flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform duration-300`}>
+              <div className="flex items-center space-x-3 sm:space-x-4 min-w-0">
+                <div className={`w-10 h-10 sm:w-12 sm:h-12 shrink-0 bg-gradient-to-br ${feature.color} rounded-lg flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform duration-300`}>
                   {feature.icon === "chart" && (
                     <svg className="w-6 h-6 text-white" fill="currentColor" viewBox="0 0 24 24">
                       <rect x="3" y="13" width="2" height="6" fill="rgba(255,255,255,0.8)"/>
@@ -206,8 +206,8 @@ const Hero = () => {
                     </svg>
                   )}
                 </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold text-gray-800 text-sm group-hover:text-gray-900 transition-colors duration-300">
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold text-gray-800 text-sm break-words group-hover:text-gray-900 transition-colors duration-300">
                     {feature.label}
                   </h3>
                 </div>

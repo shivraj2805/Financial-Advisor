@@ -15,7 +15,7 @@ import {
 import NavBar from "../components/NavBar";
 import Footer from "../components/Footer";
 
-const PPFCalculator = () => {
+const PPFCalculator = ({ embedded = false }) => {
   const [yearlyInvestment, setYearlyInvestment] = useState(10000);
   const [timePeriod, setTimePeriod] = useState(15);
   const [rateOfInterest, setRateOfInterest] = useState(7.1);
@@ -119,10 +119,10 @@ const PPFCalculator = () => {
 
   return (
     <>
-      <NavBar language={language} toggleLanguage={() => {}} />
+      {!embedded && <NavBar language={language} toggleLanguage={() => {}} />}
       
-      <div className="mx-auto p-6 space-y-8 bg-gradient-to-tr from-green-300 to-green-50 min-h-screen">
-        <div className="bg-white bg-opacity-90 rounded-xl shadow-lg p-6 space-y-6 mt-16">
+      <div className="mx-auto p-6 space-y-8 bg-gradient-to-tr from-green-300 to-green-50 min-h-screen pb-24">
+        <div className={`bg-white bg-opacity-90 rounded-xl shadow-lg p-6 space-y-6 ${embedded ? "" : "mt-16"}`}>
           <h2 className="text-2xl font-bold text-gray-800">PPF Calculator</h2>
 
           {/* Maturity Value Display */}

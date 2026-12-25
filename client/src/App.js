@@ -5,6 +5,7 @@ import { Routes, Route } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 
 import ErrorBoundary from "./components/ErrorBoundary";
+import AppLayout from "./components/AppLayout";
 import UnifiedAssistant from "./components/UnifiedAssistant";
 import VoiceNavigator from "./components/VoiceNavigator";
 import VoiceNavigatorBanner from "./components/VoiceNavigatorBanner";
@@ -103,25 +104,25 @@ function App() {
           <Route path="/mutual-funds/:schemeCode" element={<MutualFundDetails />} />
           <Route path="/mip" element={<ProtectedRoute><MicroinvestmentPlatform /></ProtectedRoute>} />
           <Route path="/poultry" element={<ProtectedRoute><PoultryFarmGuide /></ProtectedRoute>} />
-          <Route path="/rural" element={<ProtectedRoute><RuralBusinessOpportunities /></ProtectedRoute>} />
+          <Route path="/rural" element={<ProtectedRoute><AppLayout><RuralBusinessOpportunities /></AppLayout></ProtectedRoute>} />
           <Route path="/business-guide/:businessType" element={<ProtectedRoute><BusinessGuide /></ProtectedRoute>} />
-          <Route path="/community" element={<ProtectedRoute><DiscussionForums /></ProtectedRoute>} />
+          <Route path="/community" element={<ProtectedRoute><AppLayout><DiscussionForums /></AppLayout></ProtectedRoute>} />
 
-          <Route path="/chatbot" element={<Chatbot />} />
+          <Route path="/chatbot" element={<AppLayout><Chatbot /></AppLayout>} />
           <Route path="/dairy" element={<DairyForumPage />} />
-          <Route path="/stories" element={<SuccessStories />} />
+          <Route path="/stories" element={<AppLayout><SuccessStories /></AppLayout>} />
 
-          <Route path="/qna" element={<ProtectedRoute><QASessions /></ProtectedRoute>} />
+          <Route path="/qna" element={<ProtectedRoute><AppLayout><QASessions /></AppLayout></ProtectedRoute>} />
 
-          <Route path="/advisor" element={<ProtectedRoute><FinancialAdvisorChatbotUi /></ProtectedRoute>} />
-          <Route path="/ocr" element={<ProtectedRoute><DocOCR /></ProtectedRoute>} />
+          <Route path="/advisor" element={<ProtectedRoute><AppLayout><FinancialAdvisorChatbotUi /></AppLayout></ProtectedRoute>} />
+          <Route path="/ocr" element={<ProtectedRoute><AppLayout><DocOCR /></AppLayout></ProtectedRoute>} />
 
           <Route path="/expenses" element={<ProtectedRoute><ExpenseTracker /></ProtectedRoute>} />
 
-          <Route path="/scams" element={<ProtectedRoute><ScamsPage /></ProtectedRoute>} />
-          <Route path="/meetings" element={<ProtectedRoute><div className="p-8 text-center"><h1 className="text-2xl font-bold mb-4">Schedule a Meeting</h1><p>Meeting scheduling feature coming soon!</p></div></ProtectedRoute>} />
+          <Route path="/scams" element={<ProtectedRoute><AppLayout><ScamsPage /></AppLayout></ProtectedRoute>} />
+          <Route path="/meetings" element={<ProtectedRoute><AppLayout><div className="p-8 text-center"><h1 className="text-2xl font-bold mb-4">Schedule a Meeting</h1><p>Meeting scheduling feature coming soon!</p></div></AppLayout></ProtectedRoute>} />
 
-          <Route path="/game" element={<ProtectedRoute><Game /></ProtectedRoute>} />
+          <Route path="/game" element={<ProtectedRoute><AppLayout><Game /></AppLayout></ProtectedRoute>} />
 
           <Route path="*" element={<ErrorPage />} />
         </Routes>

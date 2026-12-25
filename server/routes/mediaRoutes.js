@@ -61,8 +61,15 @@ router.get('/news', async (req, res) => {
       articles
     });
   } catch (err) {
-    const status = err.response?.status && err.response.status >= 400 && err.response.status < 500
-      ? err.response.status
+    const upstreamStatus = err.response?.status;
+    if (upstreamStatus === 401 || upstreamStatus === 403) {
+      return res.status(502).json({
+        success: false,
+        error: 'News provider rejected the server API key (check NEWS_API_KEY in server/.env).'
+      });
+    }
+    const status = upstreamStatus && upstreamStatus >= 400 && upstreamStatus < 500 && upstreamStatus !== 401
+      ? upstreamStatus
       : 502;
     return res.status(status).json({
       success: false,

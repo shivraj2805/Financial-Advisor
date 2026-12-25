@@ -1,7 +1,22 @@
 const express = require('express');
+const passport = require('passport');
+const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { trackAnalytics, trackUserSession, trackError } = require('./voiceAnalytics');
+
+const authenticateUser = passport.authenticate('jwt', { session: false });
+
+const voiceLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'Too many voice navigation requests. Please slow down.' }
+});
+
+router.use(authenticateUser);
+router.use(voiceLimiter);
 
 // Initialize Gemini
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
@@ -10,12 +25,24 @@ const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 // Enhanced intent processing with LLM
 router.post('/process-intent', async (req, res) => {
   try {
-    const { transcript, available_routes, ui_context, current_page, learned_aliases, conversation_mode } = req.body;
+    const rawTranscript = req.body?.transcript;
+    if (typeof rawTranscript !== 'string' || !rawTranscript.trim() || rawTranscript.trim().length > 500) {
+      return res.status(400).json({ error: 'Valid transcript (1-500 characters) is required.' });
+    }
 
-    console.log('🎤 Processing intent for:', transcript);
-    console.log('🎤 Available routes:', available_routes);
-    console.log('🎤 UI context:', ui_context);
-    console.log('🎤 Learned aliases:', learned_aliases);
+    const transcript = rawTranscript.trim();
+    const available_routes = Array.isArray(req.body?.available_routes)
+      ? req.body.available_routes.slice(0, 60)
+      : [];
+    const ui_context = req.body?.ui_context && typeof req.body.ui_context === 'object'
+      ? req.body.ui_context
+      : {};
+    const current_page = typeof req.body?.current_page === 'string'
+      ? req.body.current_page.trim().slice(0, 100)
+      : '';
+    const learned_aliases = req.body?.learned_aliases && typeof req.body.learned_aliases === 'object'
+      ? req.body.learned_aliases
+      : {};
 
     // Enhanced system prompt for intent routing
     const systemPrompt = `You are a Voice Navigation Intent Router. Convert a user utterance into a JSON command for the UI. Be robust to typos (e.g., "claculator"), synonyms ("calci", "calc"), and short commands ("next", "back"). Use the provided available_routes and ui_context. If unsure, return a CLARIFY action. Output ONLY JSON.
@@ -83,8 +110,6 @@ User transcript: "${transcript}"`;
     const response = await result.response;
     const text = response.text();
     
-    console.log('🎤 LLM raw response:', text);
-    
     // Parse JSON response
     let intentResult;
     try {
@@ -96,34 +121,31 @@ User transcript: "${transcript}"`;
         throw new Error('No JSON found in response');
       }
     } catch (parseError) {
-      console.error('🎤 JSON parse error:', parseError);
       // Fallback to local processing
       intentResult = processLocalIntent(transcript, available_routes, ui_context, learned_aliases);
     }
 
-    console.log('🎤 Final intent result:', intentResult);
-    res.json(intentResult);
+    return res.json(intentResult);
 
   } catch (error) {
-    console.error('🎤 Intent processing error:', error);
+    console.error('🎤 Intent processing error:', error.message);
     
     // Fallback to local processing
+    const safeTranscript = typeof req.body?.transcript === 'string' ? req.body.transcript.trim().slice(0, 500) : '';
     const fallbackResult = processLocalIntent(
-      req.body.transcript, 
-      req.body.available_routes, 
-      req.body.ui_context, 
-      req.body.learned_aliases
+      safeTranscript,
+      Array.isArray(req.body?.available_routes) ? req.body.available_routes.slice(0, 60) : [],
+      req.body?.ui_context && typeof req.body.ui_context === 'object' ? req.body.ui_context : {},
+      req.body?.learned_aliases && typeof req.body.learned_aliases === 'object' ? req.body.learned_aliases : {}
     );
     
-    res.json(fallbackResult);
+    return res.json(fallbackResult);
   }
 });
 
 // Local intent processing fallback
 function processLocalIntent(transcript, available_routes, ui_context, learned_aliases) {
-  const lowerTranscript = transcript.toLowerCase().trim();
-  
-  console.log('🎤 Local intent processing for:', lowerTranscript);
+  const lowerTranscript = (typeof transcript === 'string' ? transcript : '').toLowerCase().trim();
   
   // Check learned aliases first
   if (learned_aliases && learned_aliases[lowerTranscript]) {
@@ -499,11 +521,17 @@ function processLocalIntent(transcript, available_routes, ui_context, learned_al
 // Original voice navigation endpoint (kept for backward compatibility)
 router.post('/process', async (req, res) => {
   try {
-    const { command, currentPage, websiteStructure, conversationMode, userId } = req.body;
+    const rawCommand = req.body?.command;
+    if (typeof rawCommand !== 'string' || !rawCommand.trim() || rawCommand.trim().length > 500) {
+      return res.status(400).json({ error: 'Valid command (1-500 characters) is required.' });
+    }
 
-    console.log('🎤 Processing voice command:', command);
-    console.log('🎤 Current page:', currentPage);
-    console.log('🎤 Conversation mode:', conversationMode);
+    const command = rawCommand.trim();
+    const currentPage = typeof req.body?.currentPage === 'string' ? req.body.currentPage.trim().slice(0, 100) : '';
+    const websiteStructure = req.body?.websiteStructure && typeof req.body.websiteStructure === 'object'
+      ? req.body.websiteStructure
+      : {};
+    const conversationMode = Boolean(req.body?.conversationMode);
 
     const prompt = `You are a voice navigation assistant for a financial advisor website. The user said: "${command}"
 
@@ -552,8 +580,6 @@ Be helpful, concise, and natural in your responses.`;
     const response = await result.response;
     const text = response.text();
     
-    console.log('🎤 AI Response:', text);
-    
     // Parse JSON response
     let data;
     try {
@@ -564,7 +590,6 @@ Be helpful, concise, and natural in your responses.`;
         throw new Error('No JSON found in response');
       }
     } catch (parseError) {
-      console.error('🎤 JSON parse error:', parseError);
       data = {
         response: "I'm sorry, I didn't understand that. Could you please try again?",
         action: { type: "clarification" },
@@ -573,11 +598,11 @@ Be helpful, concise, and natural in your responses.`;
       };
     }
 
-    res.json(data);
+    return res.json(data);
 
   } catch (error) {
-    console.error('🎤 Voice navigation error:', error);
-    res.status(500).json({
+    console.error('🎤 Voice navigation error:', error.message);
+    return res.status(500).json({
       response: "I'm having trouble processing your request. Please try again.",
       action: { type: "error" },
       conversationMode: false,

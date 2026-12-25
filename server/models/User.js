@@ -89,29 +89,21 @@ const userSchema = new mongoose.Schema({
 
 // Ensure username is set before saving
 userSchema.pre('save', async function(next) {
-  console.log('🔍 User pre-save hook triggered');
-  
   // Generate username if not provided
   if (!this.username && this.email) {
     this.username = this.email.split('@')[0] + '_' + Date.now();
-    console.log('🔍 Generated username:', this.username);
   }
-  
-  console.log('🔍 Password modified:', this.isModified('password'));
-  
+
   if (!this.isModified('password')) {
-    console.log('🔍 Password not modified, skipping hash');
     return next();
   }
-  
+
   try {
-    console.log('🔍 Hashing password...');
     const salt = await bcrypt.genSalt(10);
     this.password = await bcrypt.hash(this.password, salt);
-    console.log('✅ Password hashed successfully');
     next();
   } catch (error) {
-    console.error('❌ Password hashing error:', error);
+    console.error('❌ Password hashing error:', error.message);
     next(error);
   }
 });

@@ -5,8 +5,6 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 const generateFinancialAdvice = async (req, res) => {
   try {
-    console.log("Received request:", req.body);
-
     const {
       name,
       age,
@@ -17,125 +15,162 @@ const generateFinancialAdvice = async (req, res) => {
       business_type,
       existing_savings,
       risk_tolerance,
-    } = req.body;
+    } = req.body || {};
+
+    const parsedAge = Number(age);
+    const parsedIncome = Number(monthly_income);
+    const parsedSavings = Number(existing_savings);
 
     if (
-      !name ||
-      !age ||
-      !monthly_income ||
-      !financial_goal ||
-      !location ||
-      !preferred_language ||
-      !business_type ||
-      !existing_savings ||
-      !risk_tolerance
+      typeof name !== "string" || !name.trim() || name.trim().length > 120 ||
+      !Number.isFinite(parsedAge) || parsedAge < 1 || parsedAge > 120 ||
+      !Number.isFinite(parsedIncome) || parsedIncome < 0 || parsedIncome > 1000000000 ||
+      typeof financial_goal !== "string" || !financial_goal.trim() || financial_goal.trim().length > 1000 ||
+      typeof location !== "string" || !location.trim() || location.trim().length > 150 ||
+      typeof preferred_language !== "string" || !preferred_language.trim() || preferred_language.trim().length > 50 ||
+      typeof business_type !== "string" || !business_type.trim() || business_type.trim().length > 150 ||
+      existing_savings === undefined || existing_savings === null || existing_savings === "" ||
+      !Number.isFinite(parsedSavings) || parsedSavings < 0 || parsedSavings > 10000000000 ||
+      typeof risk_tolerance !== "string" || !["low", "medium", "high"].includes(risk_tolerance.trim().toLowerCase())
     ) {
-      console.error("Missing required fields");
-      return res.status(400).json({ error: "Missing required fields" });
+      return res.status(400).json({ error: "Missing or invalid required profile/financial fields." });
     }
 
-    const prompt = `You are a highly experienced financial advisor with deep expertise in personal finance, investment planning, and financial regulations. Generate a detailed, comprehensive financial advice report for ${name} with the following profile:
+    const safeName = name.trim();
+    const safeGoal = financial_goal.trim();
+    const safeLocation = location.trim();
+    const safeLanguage = preferred_language.trim();
+    const safeBusinessType = business_type.trim();
+    const safeRisk = risk_tolerance.trim().toLowerCase();
+
+    const prompt = `You are a highly experienced financial advisor with deep expertise in personal finance, investment planning, and financial regulations. Generate a detailed, comprehensive financial advice report for ${safeName} with the following profile:
 
 **Client Profile:**
-- Name: ${name}
-- Age: ${age}
-- Monthly Income: ₹${monthly_income}
-- Financial Goal: ${financial_goal}
-- Location: ${location}
-- Preferred Language: ${preferred_language}
-- Business Type: ${business_type}
-- Existing Savings: ₹${existing_savings}
-- Risk Tolerance: ${risk_tolerance}
+- Name: ${safeName}
+- Age: ${parsedAge}
+- Monthly Income: ₹${parsedIncome}
+- Financial Goal: ${safeGoal}
+- Location: ${safeLocation}
+- Preferred Language: ${safeLanguage}
+- Business Type: ${safeBusinessType}
+- Existing Savings: ₹${parsedSavings}
+- Risk Tolerance: ${safeRisk}
 
 Please provide an in-depth, long-form analysis roughly 2 to 3 pages long. Structure your response into clear sections and include detailed discussion, actionable advice, and practical examples. Incorporate the following schemes, guidelines, and frameworks into your advice:
 
-1. **Personalized Financial Planning Framework for ${name}:** 
-   - Assessment of ${name}'s current financial status including cash flow, assets, liabilities, and net worth.
-   - Goal setting (short-term, medium-term, long-term) with timelines and measurable milestones tailored to ${name}'s specific situation.
+1. **Personalized Financial Planning Framework for ${safeName}:** 
+   - Assessment of ${safeName}'s current financial status including cash flow, assets, liabilities, and net worth.
+   - Goal setting (short-term, medium-term, long-term) with timelines and measurable milestones tailored to ${safeName}'s specific situation.
   
-2. **Budgeting and Cash Flow Management for ${name}:**
-   - Strategies for tracking income and expenses based on ${name}'s ₹${monthly_income} monthly income.
-   - Recommendations for discretionary spending control and automated savings considering ${name}'s family and business needs.
+2. **Budgeting and Cash Flow Management for ${safeName}:**
+   - Strategies for tracking income and expenses based on ${safeName}'s ₹${parsedIncome} monthly income.
+   - Recommendations for discretionary spending control and automated savings considering ${safeName}'s family and business needs.
 
-3. **Investment Planning for ${name}:**
-   - Diversified investment options aligned with ${name}'s ${risk_tolerance} risk tolerance and financial goals.
-   - Explanation of risk vs. return for different asset classes (equities, bonds, mutual funds, real estate, etc.) suitable for ${name}'s profile.
-   - Suggestions on tax-efficient investment vehicles relevant to ${name}'s location in ${location}.
+3. **Investment Planning for ${safeName}:**
+   - Diversified investment options aligned with ${safeName}'s ${safeRisk} risk tolerance and financial goals.
+   - Explanation of risk vs. return for different asset classes (equities, bonds, mutual funds, real estate, etc.) suitable for ${safeName}'s profile.
+   - Suggestions on tax-efficient investment vehicles relevant to ${safeName}'s location in ${safeLocation}.
 
-4. **Savings Plans and Emergency Funds for ${name}:**
-   - Step-by-step savings strategies to build and maintain an emergency fund covering 3 to 6 months of expenses for ${name}.
-   - Advice on systematic savings and high-yield accounts considering ${name}'s current savings of ₹${existing_savings}.
+4. **Savings Plans and Emergency Funds for ${safeName}:**
+   - Step-by-step savings strategies to build and maintain an emergency fund covering 3 to 6 months of expenses for ${safeName}.
+   - Advice on systematic savings and high-yield accounts considering ${safeName}'s current savings of ₹${parsedSavings}.
 
-5. **Risk Management and Insurance for ${name}:**
-   - Evaluation of insurance needs (life, health, business, disability, etc.) to protect ${name} against unforeseen events.
-   - Risk mitigation techniques consistent with ${name}'s stated ${risk_tolerance} risk tolerance.
+5. **Risk Management and Insurance for ${safeName}:**
+   - Evaluation of insurance needs (life, health, business, disability, etc.) to protect ${safeName} against unforeseen events.
+   - Risk mitigation techniques consistent with ${safeName}'s stated ${safeRisk} risk tolerance.
 
-6. **Retirement Planning for ${name}:**
-   - Estimation of retirement needs and income replacement ratios for ${name} at age ${age}.
-   - Utilizing employer-sponsored plans, IRAs, and other retirement accounts available based on ${name}'s location in ${location}.
+6. **Retirement Planning for ${safeName}:**
+   - Estimation of retirement needs and income replacement ratios for ${safeName} at age ${parsedAge}.
+   - Utilizing employer-sponsored plans, IRAs, and other retirement accounts available based on ${safeName}'s location in ${safeLocation}.
 
-7. **Tax Planning Guidelines for ${name}:**
-   - Strategies for tax optimization including use of tax-advantaged accounts, deductions, credits, and income timing for ${name}.
-   - Compliance with local tax regulations and incentives in ${location}.
+7. **Tax Planning Guidelines for ${safeName}:**
+   - Strategies for tax optimization including use of tax-advantaged accounts, deductions, credits, and income timing for ${safeName}.
+   - Compliance with local tax regulations and incentives in ${safeLocation}.
 
-8. **Debt Management and Credit Strategies for ${name}:**
-   - Prioritizing high-interest debt repayments for ${name}'s financial situation.
-   - Advice on debt consolidation or refinancing if applicable to ${name}'s circumstances.
+8. **Debt Management and Credit Strategies for ${safeName}:**
+   - Prioritizing high-interest debt repayments for ${safeName}'s financial situation.
+   - Advice on debt consolidation or refinancing if applicable to ${safeName}'s circumstances.
 
-9. **Location-Specific Financial Considerations for ${name}:**
-   - Relevant local financial regulations, market conditions, and investment products in ${location}.
-   - Economic and tax environment affecting ${name}'s financial decisions in ${location}.
+9. **Location-Specific Financial Considerations for ${safeName}:**
+   - Relevant local financial regulations, market conditions, and investment products in ${safeLocation}.
+   - Economic and tax environment affecting ${safeName}'s financial decisions in ${safeLocation}.
 
-10. **Business Financial Guidelines for ${name}:**
-    - Recommendations for managing business income and expenses for ${name}'s ${business_type} business.
-    - Strategies for separating personal and business finances for ${name}.
-    - Advice on business savings, reinvestment, and growth opportunities for ${name}'s specific business type.
+10. **Business Financial Guidelines for ${safeName}:**
+    - Recommendations for managing business income and expenses for ${safeName}'s ${safeBusinessType} business.
+    - Strategies for separating personal and business finances for ${safeName}.
+    - Advice on business savings, reinvestment, and growth opportunities for ${safeName}'s specific business type.
 
-11. **Personalized Action Plan Summary for ${name}:**
-    - Clear, prioritized steps for implementation tailored to ${name}'s specific situation.
-    - Recommended timeline for reviews and adjustments for ${name}.
-    - Suggestions for ongoing financial education and professional consultations for ${name}.
+11. **Personalized Action Plan Summary for ${safeName}:**
+    - Clear, prioritized steps for implementation tailored to ${safeName}'s specific situation.
+    - Recommended timeline for reviews and adjustments for ${safeName}.
+    - Suggestions for ongoing financial education and professional consultations for ${safeName}.
 
-Ensure the entire response is written exclusively in ${preferred_language}. Use clear, formal, and engaging language that educates ${name}, emphasizing practical and customized advice. Address ${name} directly throughout the response to make it more personal and relevant. Avoid brevity and elaborate on each section with rich detail so ${name} gains a deep understanding and a concrete roadmap to follow.
+Ensure the entire response is written exclusively in ${safeLanguage}. Use clear, formal, and engaging language that educates ${safeName}, emphasizing practical and customized advice. Address ${safeName} directly throughout the response to make it more personal and relevant. Avoid brevity and elaborate on each section with rich detail so ${safeName} gains a deep understanding and a concrete roadmap to follow.
 
-Make the advice feel personal and directly addressed to ${name}, using their name throughout the response to create a more engaging and personalized experience and in ans do not provide date.`;
+Make the advice feel personal and directly addressed to ${safeName}, using their name throughout the response to create a more engaging and personalized experience and in ans do not provide date.`;
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
-
-    console.log("Sending request to Gemini API...");
+    const model = genAI.getGenerativeModel({
+      model: "gemini-2.5-flash",
+      generationConfig: {
+        maxOutputTokens: 2048,
+        temperature: 0.4
+      }
+    });
     const result = await model.generateContent([prompt]);
 
-    console.log("Raw API Response:", JSON.stringify(result, null, 2));
-
-    // ✅ Fix: Properly extract response text
-    const responseText =
-      result.response?.candidates?.[0]?.content?.parts?.[0]?.text;
+    const candidate = result.response?.candidates?.[0];
+    const responseText = candidate?.content?.parts?.map((p) => p.text || "").join("").trim();
 
     if (!responseText) {
-      console.error("Empty response from Gemini API");
-      return res.status(500).json({ error: "Empty response from Gemini API" });
+      return res.status(502).json({ error: "Unable to generate financial advice right now." });
     }
 
-    console.log("Processed Response:", responseText);
-
-    // ✅ Fix: Send response as JSON object
-    res.json({ financial_advice: responseText });
+    return res.json({
+      financial_advice: responseText,
+      truncated: candidate?.finishReason === "MAX_TOKENS"
+    });
   } catch (error) {
-    console.error("Error:", error.message);
-    res.status(500).json({ error: error.message }); // Removed the extra 'c'
+    console.error("Financial advice generation error:", error.message);
+    return res.status(500).json({ error: "Failed to generate financial advice." });
   }
 };
 
 // New function for dynamic chatbot conversations
 const chatWithBot = async (req, res) => {
   try {
-    const { message, conversationHistory = [] } = req.body;
+    const rawMessage = req.body?.message;
+    const rawHistory = req.body?.conversationHistory;
 
-    if (!message) {
-      return res.status(400).json({ error: "Message is required" });
+    if (typeof rawMessage !== "string" || !rawMessage.trim()) {
+      return res.status(400).json({ error: "Message is required." });
+    }
+    if (rawMessage.trim().length > 2000) {
+      return res.status(400).json({ error: "Message cannot exceed 2000 characters." });
     }
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const sanitizedHistory = Array.isArray(rawHistory)
+      ? rawHistory
+          .filter(
+            (msg) =>
+              msg &&
+              typeof msg.content === "string" &&
+              msg.content.trim() &&
+              (msg.role === "user" || msg.role === "bot" || msg.role === "assistant")
+          )
+          .slice(-12)
+          .map((msg) => ({
+            role: msg.role === "user" ? "user" : "bot",
+            content: msg.content.trim().slice(0, 1500)
+          }))
+      : [];
+
+    const model = genAI.getGenerativeModel({
+      model: "gemini-2.5-flash",
+      generationConfig: {
+        maxOutputTokens: 1024,
+        temperature: 0.5
+      }
+    });
 
     // Create a context-aware prompt for the financial chatbot
     const systemPrompt = `You are "Dhan Sarthi", a knowledgeable and friendly financial advisor specializing in Indian financial markets, government schemes, and personal finance. You help users with:
@@ -159,36 +194,31 @@ Guidelines:
 
 Current conversation context:`;
 
-    // Build conversation context
+    // Build bounded conversation context
     let conversationContext = systemPrompt;
-    if (conversationHistory.length > 0) {
+    if (sanitizedHistory.length > 0) {
       conversationContext += "\n\nPrevious conversation:\n";
-      conversationHistory.forEach((msg, index) => {
-        conversationContext += `${msg.role === 'user' ? 'User' : 'Dhan Sarthi'}: ${msg.content}\n`;
+      sanitizedHistory.forEach((msg) => {
+        conversationContext += `${msg.role === "user" ? "User" : "Dhan Sarthi"}: ${msg.content}\n`;
       });
     }
 
-    const fullPrompt = `${conversationContext}\n\nUser: ${message}\n\nDhan Sarthi:`;
+    const fullPrompt = `${conversationContext}\n\nUser: ${rawMessage.trim()}\n\nDhan Sarthi:`;
 
-    console.log("Sending chat request to Gemini API...");
     const result = await model.generateContent([fullPrompt]);
-
     const responseText = result.response?.candidates?.[0]?.content?.parts?.[0]?.text;
 
     if (!responseText) {
-      console.error("Empty response from Gemini API");
-      return res.status(500).json({ error: "Empty response from Gemini API" });
+      return res.status(502).json({ error: "Unable to generate a response right now." });
     }
 
-    console.log("Chat Response:", responseText);
-
-    res.json({ 
+    return res.json({
       response: responseText,
       timestamp: new Date().toISOString()
     });
   } catch (error) {
-    console.error("Chat Error:", error.message);
-    res.status(500).json({ error: error.message });
+    console.error("Chat error:", error.message);
+    return res.status(500).json({ error: "Failed to process chat message." });
   }
 };
 

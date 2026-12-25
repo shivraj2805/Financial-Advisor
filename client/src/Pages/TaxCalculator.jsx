@@ -9,7 +9,7 @@ import {
 } from "recharts";
 import NavBar from "../components/NavBar";
 
-const TaxCalculator = () => {
+const TaxCalculator = ({ embedded = false }) => {
   const [annualIncome, setAnnualIncome] = useState(1000000);
   const [otherIncome, setOtherIncome] = useState(0);
   const [taxRegime, setTaxRegime] = useState("new");
@@ -97,10 +97,10 @@ const TaxCalculator = () => {
 
   return (
     <>
-      <NavBar language={language} toggleLanguage={() => {}} />
+      {!embedded && <NavBar language={language} toggleLanguage={() => {}} />}
       
-      <div className="mx-auto p-6 space-y-8 bg-gradient-to-tr from-green-300 to-green-50 min-h-screen">
-        <div className="bg-white bg-opacity-90 rounded-xl shadow-lg p-6 space-y-6 mt-16">
+      <div className="mx-auto p-6 space-y-8 bg-gradient-to-tr from-green-300 to-green-50 min-h-screen pb-24">
+        <div className={`bg-white bg-opacity-90 rounded-xl shadow-lg p-6 space-y-6 ${embedded ? "" : "mt-16"}`}>
           <h2 className="text-2xl font-bold text-gray-800">Income Tax Calculator</h2>
 
           {/* Tax Amount Display */}
@@ -220,21 +220,24 @@ const TaxCalculator = () => {
           </div>
 
           {/* Tax Savings Pie Chart */}
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
+          <div className="w-full h-72 min-h-[280px]">
+            <ResponsiveContainer width="100%" height={280}>
               <PieChart>
                 <Pie
                   data={taxCalculation.taxSavings}
+                  cx="50%"
+                  cy="50%"
                   innerRadius={60}
-                  outerRadius={80}
-                  paddingAngle={5}
+                  outerRadius={90}
+                  paddingAngle={4}
                   dataKey="value"
-                  label={({ name, percent }) => 
+                  isAnimationActive={false}
+                  label={({ name, percent }) =>
                     `${name}: ${(percent * 100).toFixed(0)}%`
                   }
                 >
                   {taxCalculation.taxSavings.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index]} />
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                   ))}
                 </Pie>
                 <Tooltip

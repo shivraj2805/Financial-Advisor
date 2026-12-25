@@ -11,7 +11,7 @@ import {
 } from "recharts";
 import NavBar from "../components/NavBar";
 
-const CompoundInterestCalculator = () => {
+const CompoundInterestCalculator = ({ embedded = false }) => {
   const [principal, setPrincipal] = useState(100000);
   const [interestRate, setInterestRate] = useState(8);
   const [compoundFrequency, setCompoundFrequency] = useState(12);
@@ -57,10 +57,10 @@ const CompoundInterestCalculator = () => {
 
   return (
     <>
-      <NavBar language={language} toggleLanguage={() => {}} />
+      {!embedded && <NavBar language={language} toggleLanguage={() => {}} />}
       
-      <div className="mx-auto p-6 space-y-8 bg-gradient-to-tr from-blue-300 to-blue-50 min-h-screen">
-        <div className="bg-white bg-opacity-90 rounded-xl shadow-lg p-6 space-y-6 mt-16">
+      <div className="mx-auto p-6 space-y-8 bg-gradient-to-tr from-blue-300 to-blue-50 min-h-screen pb-24">
+        <div className={`bg-white bg-opacity-90 rounded-xl shadow-lg p-6 space-y-6 ${embedded ? "" : "mt-16"}`}>
           <h2 className="text-2xl font-bold text-gray-800">Compound Interest Calculator</h2>
 
           {/* Total Amount Display */}

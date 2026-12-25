@@ -5,6 +5,14 @@ const User = require('../models/User');
 const oauthExchangeCodes = new Map();
 const oauthExchangeCodeTtlMs = 60 * 1000;
 
+// Generate cookie options consistently across auth flows
+const getCookieOptions = () => ({
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production',
+  maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
+});
+
 // Generate JWT token
 const generateToken = (userId) => {
   return jwt.sign(
@@ -17,19 +25,11 @@ const generateToken = (userId) => {
 // Google OAuth callback
 exports.googleCallback = (req, res) => {
   try {
-    console.log('🔍 Google OAuth callback - User:', req.user);
     const token = generateToken(req.user._id);
-    
+
     // Set token in a secure Http-only cookie
-    res.cookie('token', token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-    });
-    
-    console.log('✅ Google OAuth callback - Token generated and cookie set');
-    
+    res.cookie('token', token, getCookieOptions());
+
     const now = Date.now();
     for (const [code, exchange] of oauthExchangeCodes) {
       if (exchange.expiresAt <= now) oauthExchangeCodes.delete(code);
@@ -44,7 +44,7 @@ exports.googleCallback = (req, res) => {
 
     res.redirect(`${process.env.FRONTEND_URL}/success-login?code=${code}`);
   } catch (error) {
-    console.error('❌ Error during Google callback:', error);
+    console.error('❌ Error during Google callback:', error.message);
     res.redirect(`${process.env.FRONTEND_URL}/login?error=login_failed`);
   }
 };
@@ -66,12 +66,7 @@ exports.exchangeOAuthCode = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid or expired OAuth code' });
     }
 
-    res.cookie('token', exchange.token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000
-    });
+    res.cookie('token', exchange.token, getCookieOptions());
 
     return res.json({
       success: true,
@@ -87,55 +82,38 @@ exports.exchangeOAuthCode = async (req, res) => {
 // Email/Password login
 exports.login = async (req, res) => {
   try {
-    console.log('🔍 Login attempt:', { email: req.body.email });
-    const { email, password } = req.body;
-    
-    if (!email || !password) {
-      console.log('❌ Missing email or password');
-      return res.status(400).json({ message: 'Email and password are required' });
+    let user = req.user;
+
+    if (!user) {
+      const { email, password } = req.body || {};
+      if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
+        return res.status(400).json({ message: 'Email and password are required' });
+      }
+
+      user = await User.findOne({ email: email.trim().toLowerCase() });
+      if (!user || !user.password) {
+        return res.status(401).json({ message: 'Invalid email or password' });
+      }
+
+      const isMatch = await user.comparePassword(password);
+      if (!isMatch) {
+        return res.status(401).json({ message: 'Invalid email or password' });
+      }
+
+      user.lastLogin = new Date();
+      await user.save();
     }
-    
-    // Find user by email
-    const user = await User.findOne({ email: email.toLowerCase() });
-    console.log('🔍 User found:', user ? 'Yes' : 'No');
-    
-    if (!user || !user.password) {
-      console.log('❌ User not found or no password');
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-    
-    // Verify password
-    const isMatch = await user.comparePassword(password);
-    console.log('🔍 Password match:', isMatch);
-    
-    if (!isMatch) {
-      console.log('❌ Password does not match');
-      return res.status(401).json({ message: 'Invalid email or password' });
-    }
-    
-    // Generate token
+
     const token = generateToken(user._id);
-    
-    // Set cookie
-    res.cookie('token', token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000 // 7 days
-    });
-    
-    // Update last login
-    user.lastLogin = new Date();
-    await user.save();
-    
-    console.log('✅ Login successful for:', user.email);
+    res.cookie('token', token, getCookieOptions());
+
     res.json({
       success: true,
       user: user.toJSON(),
       token
     });
   } catch (error) {
-    console.error('❌ Login error:', error);
+    console.error('❌ Login error:', error.message);
     res.status(500).json({ message: 'Internal server error' });
   }
 };
@@ -267,62 +245,60 @@ exports.verifyToken = async (req, res) => {
 // Update user profile
 exports.updateProfile = async (req, res) => {
   try {
-    console.log('🔍 Profile update attempt started');
-    console.log('🔍 Request body:', req.body);
-    console.log('🔍 User ID:', req.user._id);
-    
-    const { name, email, age, location, language, monthlyIncome, familySize } = req.body;
-    
-    if (!name || !email) {
-      console.log('❌ Missing required fields');
+    const { name, email, age, location, language, monthlyIncome, familySize } = req.body || {};
+
+    if (typeof name !== 'string' || typeof email !== 'string' || !name.trim() || !email.trim()) {
       return res.status(400).json({ message: 'Name and email are required' });
     }
-    
+
+    const normalizedEmail = email.trim().toLowerCase();
+
     // Check if email is already taken by another user
-    const existingUser = await User.findOne({ 
-      email: email.toLowerCase(), 
-      _id: { $ne: req.user._id } 
+    const existingUser = await User.findOne({
+      email: normalizedEmail,
+      _id: { $ne: req.user._id }
     });
-    
+
     if (existingUser) {
-      console.log('❌ Email already exists for another user');
       return res.status(400).json({ message: 'Email is already taken by another user' });
     }
-    
+
     // Prepare update object
     const updateData = {
       name: name.trim(),
-      email: email.toLowerCase()
+      email: normalizedEmail
     };
-    
+
     // Add optional fields if provided
     if (age !== undefined) updateData.age = age;
-    if (location !== undefined) updateData.location = location.trim();
-    if (language !== undefined) updateData.language = language.trim();
+    if (typeof location === 'string') updateData.location = location.trim();
+    if (typeof language === 'string') updateData.language = language.trim();
     if (monthlyIncome !== undefined) updateData.monthlyIncome = monthlyIncome;
     if (familySize !== undefined) updateData.familySize = familySize;
-    
+
+    // Reset verification if primary email changed
+    if (normalizedEmail !== req.user.email) {
+      updateData.isEmailVerified = false;
+    }
+
     // Update user profile
     const updatedUser = await User.findByIdAndUpdate(
       req.user._id,
       updateData,
       { new: true, runValidators: true }
     );
-    
+
     if (!updatedUser) {
-      console.log('❌ User not found');
       return res.status(404).json({ message: 'User not found' });
     }
-    
-    console.log('✅ Profile updated successfully for:', updatedUser.email);
-    res.json({ 
-      success: true, 
+
+    res.json({
+      success: true,
       user: updatedUser.toJSON(),
-      message: 'Profile updated successfully' 
+      message: 'Profile updated successfully'
     });
-    
   } catch (error) {
-    console.error('❌ Profile update error:', error);
+    console.error('❌ Profile update error:', error.message);
     res.status(500).json({ message: 'Internal server error' });
   }
 };

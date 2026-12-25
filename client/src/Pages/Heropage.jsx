@@ -201,7 +201,7 @@ const translations = {
         },
         {
           title: "Financial Scams", 
-          description: "Learn financial scams through interactive visulisations",
+          description: "Learn financial scams through interactive visualisations",
           link: "/scams",
           icon: Shield,
         },

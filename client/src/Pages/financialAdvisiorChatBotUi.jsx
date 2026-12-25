@@ -134,10 +134,13 @@ export default function FinancialAdvisorChatbotUi() {
         risk_tolerance: formData.risk_tolerance,
       };
 
+      const token = localStorage.getItem('token');
       const response = await fetch(`${backend_url}/api/financial-advice/generate`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify(requestData),
       });

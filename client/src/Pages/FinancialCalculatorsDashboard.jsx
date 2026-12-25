@@ -180,9 +180,10 @@ const FinancialCalculatorsDashboard = () => {
             ← Back to Calculators
           </button>
           <SelectedCalculator
+            embedded={true}
             {...(activeCalculator.id === 'sip' ? sipPresetProps : {})}
             {...(activeCalculator.id === 'retirement'
-              ? { embedded: true, onOpenSipPlanner: handleTransferToSipPlanner }
+              ? { onOpenSipPlanner: handleTransferToSipPlanner }
               : {})}
           />
         </div>

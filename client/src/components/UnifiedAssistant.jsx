@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import SimpleIcons from './SimpleIcons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 
 const UnifiedAssistant = () => {
   // Chat state
@@ -26,6 +26,7 @@ const UnifiedAssistant = () => {
   const [showOptions, setShowOptions] = useState(true);
 
   const navigate = useNavigate();
+  const location = useLocation();
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
   const synthesisRef = useRef(null);
@@ -60,9 +61,14 @@ const UnifiedAssistant = () => {
     setIsLoading(true);
 
     try {
+      const token = localStorage.getItem('token');
       const response = await fetch(`${backend_url}/api/financial-advice/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           message: messageText,
           conversationHistory: messages.map(msg => ({ role: msg.role, content: msg.content }))
@@ -371,6 +377,10 @@ const UnifiedAssistant = () => {
         return null;
     }
   };
+
+  if (location.pathname === '/chatbot') {
+    return null;
+  }
 
   return (
     <div

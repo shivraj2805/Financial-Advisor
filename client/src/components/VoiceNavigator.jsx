@@ -1047,9 +1047,35 @@ const VoiceNavigator = () => {
             </div>
 
             <div className="mt-4">
+              <h4 className="font-medium text-gray-800 text-sm mb-2">Type a command (fallback):</h4>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const inputEl = e.currentTarget.elements.namedItem('voiceFallbackCmd');
+                  const cmd = inputEl?.value?.trim();
+                  if (cmd) {
+                    processVoiceCommand(cmd);
+                    inputEl.value = '';
+                  }
+                }}
+                className="flex gap-2 mb-3"
+              >
+                <input
+                  name="voiceFallbackCmd"
+                  type="text"
+                  placeholder="e.g. go to goals"
+                  className="flex-1 min-w-0 px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 text-sm font-medium bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg shrink-0"
+                >
+                  Go
+                </button>
+              </form>
               <h4 className="font-medium text-gray-800 text-sm mb-2">Try saying:</h4>
               <div className="grid grid-cols-1 gap-2">
-                {["Go to calculator", "Track expenses", "Get advice", "Schedule meeting"].map((suggestion, index) => (
+                {["Go to calculator", "Track expenses", "Get advice", "Open goals", "Open retirement"].map((suggestion, index) => (
                   <button
                     key={index}
                     onClick={() => processVoiceCommand(suggestion)}
@@ -1085,12 +1111,29 @@ const VoiceNavigator = () => {
               </div>
             </div>
             <div>
-              <h4 className="font-medium text-gray-800 text-sm mb-2">Navigation:</h4>
+              <h4 className="font-medium text-gray-800 text-sm mb-2">Navigation (click or say):</h4>
               <div className="grid grid-cols-2 gap-1">
-                {Object.keys(ROUTES).slice(0, 8).map((page) => (
-                  <span key={page} className="text-xs bg-gray-100 px-2 py-1 rounded border text-gray-700">
-                    "Go to {page}"
-                  </span>
+                {[
+                  { label: "ppf (calc)", path: "/ppf" },
+                  { label: "expenses", path: "/expenses" },
+                  { label: "goals", path: "/goals" },
+                  { label: "retirement", path: "/retirement" },
+                  { label: "mutual funds", path: "/mutual-funds" },
+                  { label: "community", path: "/community" },
+                  { label: "news", path: "/news" },
+                  { label: "learn", path: "/learn" }
+                ].map((item) => (
+                  <button
+                    key={item.path}
+                    type="button"
+                    onClick={() => {
+                      navigate(item.path);
+                      setIsOpen(false);
+                    }}
+                    className="text-left text-xs bg-gray-100 hover:bg-emerald-50 px-2 py-1 rounded border text-gray-700 hover:text-emerald-800 transition-colors"
+                  >
+                    "Go to {item.label}"
+                  </button>
                 ))}
               </div>
             </div>

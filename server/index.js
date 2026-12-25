@@ -12,6 +12,7 @@ const path = require("path");
 const bodyParser = require("body-parser");
 const cookieParser = require("cookie-parser");
 const passport = require("passport");
+const jwt = require("jsonwebtoken");
 
 
 
@@ -24,14 +25,9 @@ console.log('Environment variables loaded:', {
   JWT_SECRET: process.env.JWT_SECRET ? 'SET' : 'NOT SET',
   MONGO_URL: process.env.MONGO_URL ? 'SET' : 'NOT SET',
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ? 'SET' : 'NOT SET',
-  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ? 'SET' : 'NOT SET'
-});
-
-// Debug: Show actual values (without sensitive data)
-console.log('🔍 Environment Debug:', {
-  PORT: process.env.PORT,
-  MONGO_URL: process.env.MONGO_URL ? process.env.MONGO_URL.substring(0, 20) + '...' : 'NOT SET',
-  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID ? process.env.GOOGLE_CLIENT_ID.substring(0, 20) + '...' : 'NOT SET'
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET ? 'SET' : 'NOT SET',
+  NEWS_API_KEY: process.env.NEWS_API_KEY ? 'SET' : 'NOT SET',
+  YOUTUBE_API_KEY: process.env.YOUTUBE_API_KEY ? 'SET' : 'NOT SET'
 });
 
 
@@ -43,8 +39,8 @@ require('./config/passport');
 
 const financialAdviceRoutes = require("./routes/financialAdvice");
 const businessTypesRoutes = require("./routes/businessTypes");
-const addRoutes = require("./routes/add");
 const communityRoutes = require('./routes/community');
+const mediaRoutes = require('./routes/mediaRoutes');
 const successStoriesRoutes = require("./routes/successStories")
 const schemesRoutes = require("./routes/schemeRoutes");
 const ocrRoutes = require("./routes/ocr");
@@ -66,6 +62,7 @@ const {
   recoverStaleSyncState
 } = require('./services/navSyncService');
 
+const Community = require('./models/Community');
 const app = express();
 const http = require('http').createServer(app);
 const { Server } = require('socket.io');
@@ -167,7 +164,7 @@ app.use(passport.initialize());
 app.use("/api/auth", authRoutes);
 app.use("/api/financial-advice", financialAdviceRoutes);
 app.use("/api/business-types", businessTypesRoutes);
-app.use("/api/add", addRoutes);
+app.use("/api/media", mediaRoutes);
 app.use('/api/communities', communityRoutes);
 app.use("/api/success-stories",successStoriesRoutes );
 app.use("/api/schemes", schemesRoutes);
@@ -270,24 +267,70 @@ io.use((socket, next) => {
 });
 
 io.on('connection', (socket) => {
-  socket.on('joinCommunity', (communityId) => {
-    if (typeof communityId === 'string' && communityId.trim() && communityId.length <= 100) {
-      socket.join(communityId.trim());
+  const canAccessCommunity = async (communityId) => {
+    if (typeof communityId !== 'string' || !mongoose.Types.ObjectId.isValid(communityId.trim())) {
+      return null;
+    }
+    const community = await Community.findById(communityId.trim()).select('owner members');
+    if (!community) return null;
+    const isAllowed =
+      community.owner === socket.userId ||
+      (Array.isArray(community.members) && community.members.includes(socket.userId));
+    return isAllowed ? community : null;
+  };
+
+  socket.on('joinCommunity', async (communityId) => {
+    try {
+      const community = await canAccessCommunity(communityId);
+      if (!community) {
+        socket.emit('socketError', { error: 'Not authorized to join this community room.' });
+        return;
+      }
+      socket.join(String(community._id));
+    } catch {
+      socket.emit('socketError', { error: 'Unable to join community room.' });
     }
   });
 
-  socket.on('sendMessage', (data) => {
-    if (!data || typeof data.communityId !== 'string' || !data.communityId.trim() || data.communityId.length > 100) {
-      return;
+  socket.on('sendMessage', async (data) => {
+    try {
+      if (!data || typeof data.communityId !== 'string' || !data.communityId.trim()) {
+        return;
+      }
+      const community = await canAccessCommunity(data.communityId);
+      if (!community) {
+        socket.emit('socketError', { error: 'Not authorized to send messages in this community.' });
+        return;
+      }
+      const rawText = typeof data.text === 'string'
+        ? data.text
+        : (typeof data.message === 'string' ? data.message : data.message?.text);
+      if (typeof rawText !== 'string' || !rawText.trim() || rawText.trim().length > 2000) {
+        socket.emit('socketError', { error: 'Invalid message text (1-2000 characters required).' });
+        return;
+      }
+      const safeUserName = typeof data.userName === 'string' && data.userName.trim()
+        ? data.userName.trim().slice(0, 80)
+        : (typeof data.message?.userName === 'string' && data.message.userName.trim()
+            ? data.message.userName.trim().slice(0, 80)
+            : 'User');
+      const cleanText = rawText.trim();
+      const messageId = typeof data._id === 'string'
+        ? data._id
+        : (typeof data.message?._id === 'string' ? data.message._id : undefined);
+
+      socket.to(String(community._id)).emit('newMessage', {
+        ...(messageId ? { _id: messageId } : {}),
+        community: String(community._id),
+        text: cleanText,
+        message: cleanText,
+        userName: safeUserName,
+        senderId: socket.userId,
+        timestamp: new Date().toISOString()
+      });
+    } catch {
+      socket.emit('socketError', { error: 'Failed to broadcast message.' });
     }
-    if (typeof data.message !== 'string' || !data.message.trim() || data.message.length > 2000) {
-      return;
-    }
-    socket.to(data.communityId.trim()).emit('newMessage', {
-      message: data.message,
-      senderId: socket.userId,
-      timestamp: new Date().toISOString()
-    });
   });
 });
 

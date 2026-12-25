@@ -76,14 +76,14 @@ export const LandNavbar = () => {
         </a>
         {/* Hamburger Button */}
         <button
-          className="md:hidden text-green-800 p-2 rounded-lg hover:bg-green-100 transition"
+          className="lg:hidden text-green-800 p-2 rounded-lg hover:bg-green-100 transition"
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-label="Toggle navigation"
         >
           {menuOpen ? <X size={28} /> : <Menu size={28} />}
         </button>
         {/* Menu */}
-        <ul className={`hidden md:flex items-center space-x-8 font-semibold text-green-800 text-lg transition-all duration-300`}> 
+        <ul className={`hidden lg:flex items-center space-x-6 xl:space-x-8 font-semibold text-green-800 text-base xl:text-lg whitespace-nowrap transition-all duration-300`}> 
           {!isAuthenticated && (
             <li>
               <Link to="hero" smooth={true} offset={0} duration={500} className="nav-link nav-link-animated" onClick={handleMenuLinkClick}>

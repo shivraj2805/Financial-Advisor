@@ -23,6 +23,7 @@ const MeetingSchema = new mongoose.Schema({
   joinUrl: { type: String },
   youtubeUrl: { type: String }, // YouTube recording URL
   attendees: [{ type: String }], // user ids or emails of registered users
+  bookmarkedBy: [{ type: String }], // user ids who bookmarked this meeting
   registrations: [RegistrationSchema], // detailed registration information
   duration: { type: String }, // e.g., '1h', '45m'
   archived: { type: Boolean, default: false },

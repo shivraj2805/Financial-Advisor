@@ -11,15 +11,15 @@ export const FINADVISE_TOKENS = {
   },
   surfaces: {
     pageCanvas:
-      'min-h-screen bg-gradient-to-b from-slate-50 via-emerald-50/25 to-slate-50 pt-20 pb-28 px-3 sm:px-6',
+      'min-h-screen w-full max-w-full overflow-x-hidden bg-gradient-to-b from-slate-50 via-emerald-50/25 to-slate-50 pt-20 pb-28 px-3 sm:px-6',
     pageCanvasEmbedded:
-      'min-h-screen bg-gradient-to-b from-slate-50 via-emerald-50/25 to-slate-50 py-6 pb-24 px-3 sm:px-6',
+      'min-h-screen w-full max-w-full overflow-x-hidden bg-gradient-to-b from-slate-50 via-emerald-50/25 to-slate-50 py-6 pb-24 px-3 sm:px-6',
     mainContainer:
-      'max-w-7xl mx-auto bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/80 p-4 sm:p-6 lg:p-8 space-y-6',
-    card: 'bg-white rounded-xl border border-slate-200/90 shadow-sm',
-    cardMuted: 'bg-slate-50/80 rounded-xl border border-slate-200/80',
+      'max-w-7xl w-full min-w-0 overflow-x-hidden mx-auto bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/80 p-4 sm:p-6 lg:p-8 space-y-6',
+    card: 'bg-white rounded-xl border border-slate-200/90 shadow-sm min-w-0 max-w-full',
+    cardMuted: 'bg-slate-50/80 rounded-xl border border-slate-200/80 min-w-0 max-w-full',
     tabBar:
-      'flex items-center gap-1.5 overflow-x-auto sm:flex-wrap no-scrollbar bg-slate-100/90 p-1.5 rounded-xl border border-slate-200/60'
+      'flex items-center gap-1.5 w-full max-w-full min-w-0 overflow-x-auto sm:flex-wrap no-scrollbar bg-slate-100/90 p-1.5 rounded-xl border border-slate-200/60'
   },
   tones: {
     neutral: {

@@ -46,9 +46,20 @@ const CommunityChat = ({ communityId, userId, userName }) => {
       .then(res => setMessages(Array.isArray(res.data) ? res.data : []))
       .catch(() => setMessages([]));
 
-    // Listen for new messages
+    // Listen for new messages (deduplicate by _id when available)
     const handleNewMessage = (msg) => {
-      setMessages((prev) => [...prev, msg]);
+      if (!msg) return;
+      const normalized = {
+        ...msg,
+        text: typeof msg.text === 'string' ? msg.text : (typeof msg.message === 'string' ? msg.message : ''),
+        userName: msg.userName || 'User'
+      };
+      setMessages((prev) => {
+        if (normalized._id && prev.some((m) => m._id && m._id === normalized._id)) {
+          return prev;
+        }
+        return [...prev, normalized];
+      });
     };
     s.on('newMessage', handleNewMessage);
 
@@ -62,11 +73,26 @@ const CommunityChat = ({ communityId, userId, userName }) => {
   }, [messages]);
 
   const sendMessage = async () => {
-    if (!input.trim()) return;
-    const res = await axios.post(`${API}/api/communities/${communityId}/messages`, { userId, userName, text: input });
-    setMessages([...messages, res.data]);
-    getSocket().emit('sendMessage', { communityId, message: res.data });
-    setInput('');
+    const cleanText = input.trim();
+    if (!cleanText) return;
+    try {
+      const res = await api.post(`/communities/${communityId}/messages`, { text: cleanText });
+      const saved = res.data;
+      setMessages((prev) => (
+        saved?._id && prev.some((m) => m._id && m._id === saved._id)
+          ? prev
+          : [...prev, saved]
+      ));
+      getSocket().emit('sendMessage', {
+        communityId,
+        _id: saved?._id,
+        text: saved?.text || cleanText,
+        userName: saved?.userName || userName
+      });
+      setInput('');
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to send message.');
+    }
   };
 
   return (
@@ -111,7 +137,7 @@ const CommunityForm = ({ onCreate, userId }) => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      const res = await axios.post(`${API}/api/communities`, { name, description, owner: userId });
+      const res = await api.post('/communities', { name, description });
       onCreate(res.data);
       setName('');
       setDescription('');
@@ -144,15 +170,17 @@ const CommunityForm = ({ onCreate, userId }) => {
 
 const DiscussionForums = () => {
   const { user } = useContext(AuthContext);
-  const userId = user?.id;
-  const userName = user?.fullName || user?.username || user?.emailAddress || "User";
+  const userId = user?._id ? String(user._id) : user?.id ? String(user.id) : null;
+  const userName = user?.name || user?.fullName || user?.username || "User";
 
   const [communities, setCommunities] = useState([]);
   const [joined, setJoined] = useState(new Set());
   const [activeChat, setActiveChat] = useState(null);
 
   useEffect(() => {
-    axios.get(`${API}/api/communities`).then(res => setCommunities(res.data));
+    api.get('/communities')
+      .then(res => setCommunities(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setCommunities([]));
   }, []);
 
   useEffect(() => {
@@ -171,7 +199,7 @@ const DiscussionForums = () => {
       toast.info('Please sign in to join a community.');
       return;
     }
-    await axios.post(`${API}/api/communities/${id}/join`, { userId });
+    await api.post(`/communities/${id}/join`);
     setCommunities(communities =>
       communities.map(forum =>
         forum._id === id
@@ -184,7 +212,7 @@ const DiscussionForums = () => {
   };
 
   const handleLeave = async (id) => {
-    await axios.post(`${API}/api/communities/${id}/leave`, { userId });
+    await api.post(`/communities/${id}/leave`);
     setCommunities(communities =>
       communities.map(forum =>
         forum._id === id
@@ -201,7 +229,7 @@ const DiscussionForums = () => {
   };
 
   const handleDelete = async (id) => {
-    await axios.delete(`${API}/api/communities/${id}`, { data: { userId } });
+    await api.delete(`/communities/${id}`);
     setCommunities(communities.filter(forum => forum._id !== id));
     setActiveChat(null);
     toast.success('Forum deleted!');

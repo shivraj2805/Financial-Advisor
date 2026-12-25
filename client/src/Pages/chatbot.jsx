@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, User, Bot, Volume2, Send, X, Loader2, Sparkles, Lock } from 'lucide-react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { User, Send, Loader2, Sparkles, RotateCcw, AlertCircle } from 'lucide-react';
 import SimpleIcons from '../components/SimpleIcons';
 
 const Chatbot = () => {
@@ -13,13 +15,15 @@ const Chatbot = () => {
   ]);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
-  const messagesEndRef = useRef(null);
+  const [lastFailedMessage, setLastFailedMessage] = useState('');
+  const messagesContainerRef = useRef(null);
   const backend_url = process.env.REACT_APP_BACKEND_URL || "http://localhost:8080";
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const container = messagesContainerRef.current;
+    if (container) {
+      container.scrollTop = container.scrollHeight;
+    }
   };
 
   useEffect(() => {
@@ -38,8 +42,8 @@ const Chatbot = () => {
 
     setMessages(prev => [...prev, userMessage]);
     setInputMessage('');
+    setLastFailedMessage('');
     setIsLoading(true);
-    setIsTyping(true);
 
     try {
       // Prepare conversation history for context
@@ -48,10 +52,13 @@ const Chatbot = () => {
         content: msg.content
       }));
 
+      const token = localStorage.getItem('token');
       const response = await fetch(`${backend_url}/api/financial-advice/chat`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           message: messageText,
@@ -60,7 +67,8 @@ const Chatbot = () => {
       });
 
       if (!response.ok) {
-        throw new Error('Failed to get response');
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error || 'Failed to get response');
       }
 
       const data = await response.json();
@@ -69,24 +77,25 @@ const Chatbot = () => {
         id: Date.now() + 1,
         role: 'bot',
         content: data.response,
+        truncated: Boolean(data.truncated),
+        disclaimer: data.disclaimer || '',
         timestamp: data.timestamp || new Date().toISOString()
       };
 
       setMessages(prev => [...prev, botMessage]);
     } catch (error) {
-      console.error('Error sending message:', error);
-      
+      setLastFailedMessage(messageText);
       const errorMessage = {
         id: Date.now() + 1,
         role: 'bot',
-        content: "I'm sorry, I'm having trouble connecting right now. Please try again in a moment.",
+        isError: true,
+        content: error.message || "I'm sorry, I'm having trouble connecting right now. Please try again in a moment.",
         timestamp: new Date().toISOString()
       };
 
       setMessages(prev => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
-      setIsTyping(false);
     }
   };
 
@@ -94,38 +103,6 @@ const Chatbot = () => {
     e.preventDefault();
     sendMessage(inputMessage);
   };
-
-  const startVoiceRecording = () => {
-    setIsRecording(true);
-    // For now, we'll simulate voice recording
-    // In a real implementation, you'd integrate with Web Speech API
-    setTimeout(() => {
-      setIsRecording(false);
-      // Simulate voice input
-      const simulatedVoiceInput = "Tell me about government schemes for farmers";
-      sendMessage(simulatedVoiceInput);
-    }, 2000);
-  };
-
-  const VoiceRecordingAnimation = () => (
-    <div className="flex items-center justify-center space-x-2">
-      <div className="relative">
-        <div className={`absolute inset-0 bg-green-400 rounded-full animate-ping ${isRecording ? 'opacity-75' : 'opacity-0'}`}></div>
-        <div className={`relative w-2 h-2 bg-green-500 rounded-full ${isRecording ? 'animate-pulse' : ''}`}></div>
-      </div>
-      <div className="flex space-x-1">
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className={`w-0.5 bg-green-500 rounded-full transform origin-bottom transition-all duration-300 ${
-              isRecording ? `h-${Math.random() > 0.5 ? '3' : '4'} animate-bounce` : 'h-1'
-            }`}
-            style={{ animationDelay: `${i * 100}ms` }}
-          ></div>
-        ))}
-      </div>
-    </div>
-  );
 
   const formatTime = (timestamp) => {
     return new Date(timestamp).toLocaleTimeString([], { 
@@ -135,8 +112,8 @@ const Chatbot = () => {
   };
 
   return (
-    <div className="flex-1 min-h-full max-w-3xl mx-auto p-1">
-      <div className="bg-white rounded-lg shadow-2xl h-[1000px] w-full flex flex-col overflow-hidden border border-green-200 relative group backdrop-blur-sm">
+    <div className="flex-1 min-h-full max-w-4xl mx-auto p-3 sm:p-4">
+      <div className="bg-white rounded-xl shadow-xl h-[calc(100vh-8.5rem)] min-h-[520px] max-h-[820px] w-full flex flex-col overflow-hidden border border-green-200 relative group backdrop-blur-sm">
         {/* Enhanced animated background gradient */}
         <div className="absolute inset-0 bg-gradient-to-br from-green-50 via-white to-emerald-50 opacity-60 group-hover:opacity-80 transition-all duration-700"></div>
         
@@ -187,7 +164,10 @@ const Chatbot = () => {
         </div>
 
         {/* Chat Messages */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-hide bg-gradient-to-b from-gray-50 to-white relative z-10">
+        <div
+          ref={messagesContainerRef}
+          className="flex-1 overflow-y-auto p-4 space-y-4 scrollbar-hide bg-gradient-to-b from-gray-50 to-white relative z-10"
+        >
           <style>
             {`
               .scrollbar-hide::-webkit-scrollbar {
@@ -237,17 +217,36 @@ const Chatbot = () => {
                 </div>
               )}
               
-              <div className={`max-w-[85%] p-4 rounded-lg shadow-lg border transition-all duration-300 backdrop-blur-sm ${
+              <div className={`max-w-[85%] p-4 rounded-lg shadow-md border transition-all duration-300 backdrop-blur-sm ${
                 message.role === 'user' 
-                  ? 'bg-gradient-to-br from-green-500 via-emerald-500 to-green-600 text-white rounded-tr-none hover:from-green-600 hover:via-emerald-600 hover:to-green-700 hover:shadow-xl hover:scale-[1.02]' 
-                  : 'bg-white/90 border-green-100 rounded-tl-none hover:border-green-200 hover:shadow-xl hover:scale-[1.02] backdrop-blur-sm'
+                  ? 'bg-gradient-to-br from-green-500 via-emerald-500 to-green-600 text-white rounded-tr-none' 
+                  : message.isError
+                    ? 'bg-red-50 border-red-200 text-red-800 rounded-tl-none'
+                    : 'bg-white/95 border-green-100 rounded-tl-none'
               }`}>
-                <p className={`text-base font-medium ${
-                  message.role === 'user' ? 'text-white' : 'text-gray-800'
-                }`}>
-                  {message.content}
-                </p>
-                <p className={`text-sm mt-2 ${
+                {message.role === 'user' ? (
+                  <p className="text-base font-medium text-white whitespace-pre-wrap">{message.content}</p>
+                ) : (
+                  <div className="prose prose-sm max-w-none text-gray-800 prose-p:my-1.5 prose-ul:my-1.5 prose-ol:my-1.5 prose-headings:my-2 prose-pre:bg-gray-900 prose-pre:text-gray-100 prose-table:text-xs">
+                    {message.isError && <AlertCircle className="inline w-4 h-4 mr-1.5 text-red-600 align-text-bottom" />}
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content || ''}</ReactMarkdown>
+                    {message.truncated && (
+                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mt-2">
+                        This response reached the maximum length limit. Ask me to continue for more details.
+                      </p>
+                    )}
+                    {message.isError && lastFailedMessage && (
+                      <button
+                        type="button"
+                        onClick={() => sendMessage(lastFailedMessage)}
+                        className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-red-700 hover:text-red-900 underline"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Retry message
+                      </button>
+                    )}
+                  </div>
+                )}
+                <p className={`text-xs mt-2 ${
                   message.role === 'user' ? 'text-green-100' : 'text-gray-500'
                 }`}>
                   {formatTime(message.timestamp)}
@@ -279,7 +278,6 @@ const Chatbot = () => {
             </div>
           )}
 
-          <div ref={messagesEndRef} />
         </div>
 
         {/* Quick Suggestions - Above Input */}
@@ -294,8 +292,8 @@ const Chatbot = () => {
               <button
                 key={suggestion}
                 onClick={() => sendMessage(suggestion)}
-                disabled={isLoading || isRecording}
-                className="px-3 py-1 text-base bg-white/90 border border-green-300 rounded-full hover:bg-green-50 hover:border-green-400 hover:shadow-lg hover:scale-105 transition-all duration-300 disabled:opacity-50 backdrop-blur-sm shadow-md"
+                disabled={isLoading}
+                className="px-3 py-1 text-sm bg-white/90 border border-green-300 rounded-full hover:bg-green-50 hover:border-green-400 hover:shadow-sm transition-all duration-200 disabled:opacity-50"
                 style={{ animationDelay: `${index * 0.1}s` }}
               >
                 {suggestion}
@@ -307,45 +305,29 @@ const Chatbot = () => {
         {/* Input Area - At Very Bottom */}
         <div className="border-t border-green-200 p-3 bg-gradient-to-r from-green-50/80 to-emerald-50/80 relative z-10 backdrop-blur-sm">
           <form onSubmit={handleSubmit} className="flex items-center space-x-3">
-            <button
-              type="button"
-              onClick={startVoiceRecording}
-              disabled={isLoading || isRecording}
-              className={`p-2 rounded-full transition-all duration-300 shadow-lg hover:shadow-xl backdrop-blur-sm ${
-                isRecording 
-                  ? 'bg-red-100 text-red-500 animate-pulse shadow-2xl scale-110' 
-                  : 'bg-green-100/90 text-green-600 hover:bg-green-200 hover:scale-105 disabled:opacity-50 hover:shadow-xl'
-              }`}
-            >
-              <Mic className="w-4 h-4 drop-shadow-sm" />
-            </button>
-            
             <div className="flex-1 relative group">
               <input
                 type="text"
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 placeholder="Ask me about finance, investments, government schemes..."
-                disabled={isLoading || isRecording}
-                className="w-full p-2 pr-10 text-base border border-green-300 rounded-md focus:outline-none focus:border-green-400 focus:ring-2 focus:ring-green-400 focus:ring-opacity-50 disabled:opacity-50 transition-all duration-300 group-hover:border-green-400 bg-white/90 backdrop-blur-sm shadow-md"
+                disabled={isLoading}
+                className="w-full p-2.5 text-base border border-green-300 rounded-md focus:outline-none focus:border-green-400 focus:ring-2 focus:ring-green-400 focus:ring-opacity-50 disabled:opacity-50 transition-all duration-300 group-hover:border-green-400 bg-white/90 backdrop-blur-sm shadow-sm"
               />
-              {isRecording && (
-                <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
-                  <VoiceRecordingAnimation />
-                </div>
-              )}
-              {/* Input focus effect */}
-              <div className="absolute inset-0 rounded-md bg-gradient-to-r from-green-400 to-emerald-500 opacity-0 group-focus-within:opacity-15 transition-opacity duration-300 pointer-events-none"></div>
             </div>
             
             <button
               type="submit"
-              disabled={!inputMessage.trim() || isLoading || isRecording}
-              className="p-2 bg-gradient-to-r from-green-500 to-emerald-500 text-white rounded-full hover:from-green-600 hover:to-emerald-600 transition-all duration-300 shadow-lg hover:shadow-xl hover:scale-110 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 backdrop-blur-sm"
+              disabled={!inputMessage.trim() || isLoading}
+              aria-label="Send message"
+              className="p-2.5 bg-gradient-to-r from-green-500 to-emerald-500 text-white rounded-full hover:from-green-600 hover:to-emerald-600 transition-all duration-300 shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Send className="w-4 h-4 drop-shadow-sm" />
             </button>
           </form>
+          <p className="text-[11px] text-gray-500 mt-2 text-center">
+            Educational financial information only — not SEBI-registered investment advice. Verify projections and consult a qualified advisor before investing.
+          </p>
         </div>
       </div>
     </div>

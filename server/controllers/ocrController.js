@@ -247,12 +247,6 @@ function extractDates(text) {
  */
 async function runOCR(filePath, mimetype) {
   try {
-    console.log('Starting OCR with Tesseract.js...');
-    console.log('File path:', filePath);
-    console.log('MIME type:', mimetype);
-    console.log('Is image file:', isImageFile(mimetype));
-    console.log('Is PDF file:', isPdfFile(mimetype));
-    
     // Check if file exists and is readable
     if (!fs.existsSync(filePath)) {
       throw new Error('File not found or not accessible');

@@ -161,8 +161,21 @@ const NewsPage = () => {
               <RefreshCcw className="w-8 h-8 text-green-500 animate-spin" />
             </div>
           ) : newsError ? (
-            <div className="text-center text-red-600 bg-red-50 border border-red-200 rounded-xl p-6 max-w-xl mx-auto">
-              {newsError}
+            <div className="text-center text-red-700 bg-red-50 border border-red-200 rounded-xl p-6 max-w-xl mx-auto space-y-3">
+              <p className="font-semibold">{newsError}</p>
+              {newsError.toLowerCase().includes("not configured") && (
+                <p className="text-sm text-gray-600">
+                  Live news requires a server-side <code>NEWS_API_KEY</code> in <code>server/.env</code>. No placeholder or mock articles are shown.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => fetchNews(activeTab, searchQuery)}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg transition"
+              >
+                <RefreshCcw className="w-4 h-4" />
+                Retry
+              </button>
             </div>
           ) : articles.length === 0 ? (
             <div className="text-center text-gray-500 py-16 animate-fadeInUpNews">
